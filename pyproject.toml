@@ -17,9 +17,3 @@ mimicbot = "mimicbot:main"
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
-need to brainstorming about project achtitecture and approaches
-
-Project idea: telegram bot for groups with real person. We train to answer like exact person (Ostap) in chat. I give messages from this person and full of chat logs from telegram chat and we need to do bot what communicate like this person. He need to undestand context of chat names, avatars and etc
-
-I wanna use technology for this is aiogram, some API of GPT for this, docker for deployment. If u need to know something before give answer, ask me.
-Make research of API or approaches how to do it better
