@@ -22,10 +22,12 @@ class LLMClient:
         max_tokens: int = 1024,
         temperature: float = 0.9,
         client: AsyncOpenAI | None = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
+        self.reasoning_effort = reasoning_effort
         # An empty key would make the SDK fall back to OPENAI_API_KEY; send a dummy instead
         # so a missing key shows up as a clear 401 in the logs.
         self._client = client or AsyncOpenAI(
@@ -35,6 +37,7 @@ class LLMClient:
     async def complete(self, messages: list[dict[str, str]]) -> str:
         """Return the reply text, or "" when the model returned nothing (e.g. a thinking
         model spent all tokens on reasoning). Raises LLMError on any failure."""
+        extra = {"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else {}
         try:
             response = await asyncio.wait_for(
                 self._client.chat.completions.create(
@@ -42,6 +45,7 @@ class LLMClient:
                     messages=messages,
                     max_tokens=self.max_tokens,
                     temperature=self.temperature,
+                    **extra,
                 ),
                 timeout=REQUEST_TIMEOUT,
             )

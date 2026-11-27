@@ -32,6 +32,7 @@ async def run() -> None:
         settings.llm_model,
         max_tokens=settings.llm_max_tokens,
         temperature=settings.llm_temperature,
+        reasoning_effort=settings.llm_reasoning_effort,
     )
     budget = RequestBudget(db, settings.daily_request_budget)
 

@@ -59,6 +59,7 @@ async def _run(args: argparse.Namespace) -> None:
         settings.llm_model,
         max_tokens=PREPARE_MAX_TOKENS,
         temperature=PREPARE_TEMPERATURE,
+        reasoning_effort=settings.llm_reasoning_effort,
     )
     try:
         # 1. Ostap corpus from the main export (+ remember the tail for seeding history)

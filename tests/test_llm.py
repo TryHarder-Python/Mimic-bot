@@ -53,3 +53,12 @@ async def test_complete_no_choices_is_empty():
 
     comp.create = create
     assert await client_with(comp).complete([]) == ""
+
+
+async def test_reasoning_effort_sent_only_when_set():
+    comp = FakeCompletions(content="ok")
+    await client_with(comp).complete([])
+    assert "reasoning_effort" not in comp.calls[0]
+    fake = SimpleNamespace(chat=SimpleNamespace(completions=comp))
+    await LLMClient("http://x", "k", "m", reasoning_effort="low", client=fake).complete([])
+    assert comp.calls[1]["reasoning_effort"] == "low"

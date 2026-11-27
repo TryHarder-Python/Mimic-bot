@@ -1,0 +1,15 @@
+# Private data must never end up in the image
+result.json
+*.json
+data/
+.env
+
+# Not needed in the image
+.venv
+.git
+.idea
+.superpowers
+tests/
+docs/
+**/__pycache__
+.DS_Store

@@ -37,9 +37,10 @@ class Settings(BaseSettings):
     # LLM (any OpenAI-compatible endpoint)
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     llm_api_key: SecretStr = SecretStr("")
-    llm_model: str = "gemini-2.5-flash"
-    llm_max_tokens: int = 1024
+    llm_model: str = "gemini-3.8-flash"
+    llm_max_tokens: int = 4096  # includes "thinking" tokens on Gemini 3.x
     llm_temperature: float = 0.9
+    llm_reasoning_effort: str | None = None  # e.g. "low": faster, cheaper thinking; unset = provider default
 
     # Behaviour
     random_reply_chance: float = 0.01
