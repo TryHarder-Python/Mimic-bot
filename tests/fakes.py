@@ -21,3 +21,29 @@ class FakeEmbedder:
                 out[row, zlib.crc32(word.encode()) % self.dim] += 1.0
         norms = np.linalg.norm(out, axis=1, keepdims=True)
         return out / np.where(norms == 0, 1.0, norms)
+
+
+class FakeLLM:
+    """Returns `response` every time, or walks through `side_effects` (exceptions are raised)."""
+
+    def __init__(self, response: str = "", side_effects: list | None = None, *args, **kwargs) -> None:
+        self.response = response
+        self.side_effects = list(side_effects) if side_effects is not None else None
+        self.calls: list[list[dict[str, str]]] = []
+
+    async def complete(self, messages: list[dict[str, str]]) -> str:
+        self.calls.append(messages)
+        result = self.side_effects.pop(0) if self.side_effects is not None else self.response
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+
+class FakeRetriever:
+    def __init__(self, results=None) -> None:
+        self.results = list(results or [])
+        self.queries: list[tuple[str, int]] = []
+
+    def search(self, query: str, k: int):
+        self.queries.append((query, k))
+        return self.results[:k]
