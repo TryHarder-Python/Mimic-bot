@@ -1,0 +1,110 @@
+from collections import Counter
+from pathlib import Path
+
+from mimicbot.db import Database
+from mimicbot.export_parser import iter_export
+from mimicbot.llm import LLMError
+from mimicbot.prepare import cli
+from mimicbot.prepare.corpus import build_persona_corpus
+from mimicbot.prepare.generate import generate_notes, generate_profile
+from mimicbot.prepare.people import PersonStats, collect_samples, collect_stats, select_people
+from tests.fakes import FakeEmbedder, FakeLLM
+
+FIXTURE = Path(__file__).parent / "fixtures" / "mini_export.json"
+PERSONA = 1000001
+USER1_NAME = "Марко"
+
+
+def test_corpus_uses_replied_message_as_context():
+    entries = build_persona_corpus(iter_export(FIXTURE), PERSONA, "export")
+    assert len(entries) == 3 and entries[0].context.startswith(f"{USER1_NAME}:")
+    assert entries[0].reply == "та я йду" and entries[0].source == "export" and entries[0].msg_id == 8
+    assert entries[1].context == f"{USER1_NAME}: [фото] дивіться що знайшов"
+
+
+def test_corpus_without_reply_uses_previous_messages():
+    entry = build_persona_corpus(iter_export(FIXTURE), PERSONA, "export")[2]
+    lines = entry.context.splitlines()
+    assert entry.msg_id == 12 and len(lines) <= 3
+    assert lines[-1] == f"{USER1_NAME}: остап, ти де взагалі?"
+    assert lines[0] == "Ostap: ахах топ"  # Ostap's own lines are labelled like in the live prompt
+
+
+def test_corpus_skips_media_only_messages():
+    from mimicbot.models import ChatMessage
+    from datetime import UTC, datetime
+    now = datetime.now(UTC)
+    msgs = [ChatMessage(1, PERSONA, "S", None, "[стікер 😂]", None, now),
+            ChatMessage(2, PERSONA, "S", None, "[фото] глянь", None, now)]
+    assert [e.msg_id for e in build_persona_corpus(msgs, PERSONA, "export")] == [2]
+
+
+def test_collect_stats_counts_both_directions():
+    stats = collect_stats(iter_export(FIXTURE), PERSONA)
+    assert stats[1].persona_interactions == 2 and stats[1].count == 3
+    assert stats[1].names.most_common(1)[0][0] == USER1_NAME
+    assert stats[2].persona_interactions == 0 and None not in stats
+
+
+def test_select_people_includes_interlocutors_and_top():
+    stats = {uid: PersonStats(uid, Counter({f"u{uid}": 1}), 100 + uid, 0) for uid in range(100, 160)}
+    stats[5] = PersonStats(5, Counter({"E": 1}), 1, 1)
+    stats[PERSONA] = PersonStats(PERSONA, Counter({"S": 1}), 10_000, 0)
+    chosen = select_people(stats, PERSONA, top_n=50)
+    assert 5 in chosen and PERSONA not in chosen and len(chosen) == 51
+    assert 100 not in chosen  # the least active non-interlocutors fall outside the top 50
+
+
+def test_collect_samples_has_exchanges_and_long_messages():
+    samples = collect_samples(iter_export(FIXTURE), {1, 2}, PERSONA)
+    assert "Ostap → Марко: та я йду" in samples[1]
+    assert "Марко: остап, ти де взагалі?" in samples[1]
+    assert samples[2] == []  # "hi @x" and a sticker are shorter than 15 chars
+
+
+async def test_generate_profile_sends_all_texts():
+    llm = FakeLLM("  # Профіль\n")
+    assert await generate_profile(llm, ["та норм", "ахах"]) == "# Профіль"
+    prompt = "\n".join(m["content"] for m in llm.calls[0])
+    assert "та норм" in prompt and "ахах" in prompt
+
+
+async def test_generate_notes_resumes_and_survives_errors(db):  # Review Focus #5
+    db.set_note(1, "old")
+    llm = FakeLLM(side_effects=[LLMError("429"), "note for 3"])
+    n = await generate_notes(llm, db, [(1, ["A"], ["x"]), (2, ["B"], ["y"]), (3, ["C"], ["z"])], rpm=6000)
+    assert n == 1 and db.get_note(1) == "old" and db.get_note(2) is None and db.get_note(3) == "note for 3"
+
+
+async def test_generate_notes_force_overwrites(db):
+    db.set_note(1, "old")
+    assert await generate_notes(FakeLLM("new"), db, [(1, ["A"], ["x"])], rpm=6000, force=True) == 1
+    assert db.get_note(1) == "new"
+
+
+def test_cli_end_to_end_with_fakes(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "mimicbot.db"))
+    monkeypatch.setenv("PREPARE_RPM", "60000")
+    monkeypatch.setattr(cli, "FastEmbedder", FakeEmbedder)
+    llms = []
+
+    def fake_llm(*args, **kwargs):
+        llms.append(FakeLLM("text"))
+        return llms[-1]
+
+    monkeypatch.setattr(cli, "LLMClient", fake_llm)
+
+    cli.main(["--export", str(FIXTURE)])
+    db = Database(tmp_path / "mimicbot.db")
+    assert len(db.corpus_with_vectors()[0]) == 3
+    assert (tmp_path / "profile.md").exists() and (tmp_path / "facts.md").exists()
+    assert db.get_setting("persona_profile") == "text" and db.get_note(1) == "text"
+    assert db.count_messages(-10042) > 0
+    first_run_calls = len(llms[0].calls)
+    assert first_run_calls >= 2  # profile + at least one note
+
+    cli.main(["--export", str(FIXTURE)])  # idempotent re-run
+    assert len(db.corpus_with_vectors()[0]) == 3
+    assert llms[1].calls == []  # profile and notes already exist → no LLM requests
+    db.close()
