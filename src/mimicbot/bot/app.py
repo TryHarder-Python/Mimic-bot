@@ -1,0 +1,63 @@
+import asyncio
+import logging
+from datetime import timedelta
+
+from aiogram import Bot, Dispatcher
+
+from mimicbot.bot.handlers import router
+from mimicbot.budget import RequestBudget
+from mimicbot.config import Settings
+from mimicbot.db import Database
+from mimicbot.embeddings import FastEmbedder
+from mimicbot.llm import LLMClient
+from mimicbot.reply_service import ReplyCoordinator, ReplyService
+from mimicbot.retriever import Retriever
+from mimicbot.triggers import TriggerPolicy, build_name_pattern
+
+log = logging.getLogger(__name__)
+
+
+async def run() -> None:
+    settings = Settings()
+    settings.require_bot()
+
+    db = Database(settings.db_path)
+    log.info("loading embedding model %s …", settings.embedding_model)
+    embedder = await asyncio.to_thread(FastEmbedder, settings.embedding_model, settings.data_dir / "models")
+    retriever = Retriever(db, embedder)
+    await asyncio.to_thread(retriever.reload)
+    llm = LLMClient(
+        settings.llm_base_url,
+        settings.llm_api_key.get_secret_value(),
+        settings.llm_model,
+        max_tokens=settings.llm_max_tokens,
+        temperature=settings.llm_temperature,
+    )
+    budget = RequestBudget(db, settings.daily_request_budget)
+
+    # No default parse_mode: model output is plain text and may contain "<" or "*".
+    bot = Bot(token=settings.bot_token.get_secret_value())
+    try:
+        me = await bot.get_me()
+        policy = TriggerPolicy(
+            bot_user_id=me.id,
+            namesake_id=settings.namesake_user_id,
+            name_pattern=build_name_pattern(settings.persona_names),
+            random_chance=settings.random_reply_chance,
+            cooldown=timedelta(minutes=settings.cooldown_minutes),
+        )
+        service = ReplyService(db, retriever, llm, budget, settings, bot_user_id=me.id)
+        dp = Dispatcher(
+            settings=settings, db=db, policy=policy, service=service,
+            coordinator=ReplyCoordinator(), budget=budget, me=me,
+        )
+        dp.include_router(router)
+        log.info(
+            "@%s started: group %s, owner %s, model %s, %d corpus examples, %d stored messages",
+            me.username, settings.group_chat_id, settings.owner_user_id, settings.llm_model,
+            len(db.corpus_with_vectors()[0]), db.count_messages(settings.group_chat_id),
+        )
+        await dp.start_polling(bot, allowed_updates=["message"])
+    finally:
+        await bot.session.close()
+        db.close()

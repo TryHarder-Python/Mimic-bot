@@ -11,6 +11,10 @@ ENV_PATH = Path(__file__).resolve().parent.parent.parent / ".env"
 REQUIRED_FOR_BOT = ("bot_token", "group_chat_id", "owner_user_id")
 
 
+class ConfigError(ValueError):
+    """Required configuration is missing."""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=ENV_PATH,
@@ -65,6 +69,6 @@ class Settings(BaseSettings):
             missing.insert(0, "bot_token")
         if missing:
             env_names = ", ".join(name.upper() for name in missing)
-            raise ValueError(
+            raise ConfigError(
                 f"Missing required settings: {', '.join(missing)} (set {env_names} in .env)"
             )

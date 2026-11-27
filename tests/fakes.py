@@ -47,3 +47,27 @@ class FakeRetriever:
     def search(self, query: str, k: int):
         self.queries.append((query, k))
         return self.results[:k]
+
+
+class FakeBot:
+    """Records Bot API calls; send_message returns a real aiogram Message from the bot."""
+
+    def __init__(self, bot_id: int = 99, name: str = "MimicBot") -> None:
+        from aiogram.types import User
+
+        self.me = User(id=bot_id, is_bot=True, first_name=name, username="mimic_test_bot")
+        self.actions: list[dict] = []
+        self.sent: list[dict] = []
+
+    async def send_chat_action(self, **kwargs):
+        self.actions.append(kwargs)
+        return True
+
+    async def send_message(self, chat_id, text, **kwargs):
+        from datetime import UTC, datetime
+
+        from aiogram.types import Chat, Message
+
+        self.sent.append({"chat_id": chat_id, "text": text, **kwargs})
+        return Message(message_id=1000 + len(self.sent), date=datetime.now(UTC),
+                       chat=Chat(id=chat_id, type="supergroup"), from_user=self.me, text=text)
