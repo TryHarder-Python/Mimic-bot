@@ -1,19 +1,32 @@
 [project]
 name = "mimicbot"
 version = "0.1.0"
-description = "Add your description here"
+description = "Telegram bot that talks like Ostap"
 readme = "README.md"
 authors = [
     { name = "Gleb", email = "79015892+TryHarder-Python@users.noreply.github.com" }
 ]
 requires-python = ">=3.14"
 dependencies = [
-    "aiogram>=3.31.0",
+    "aiogram>=3.31",
+    "openai",
+    "pydantic-settings",
+    "fastembed",
+    "numpy",
+    "ijson",
 ]
 
 [project.scripts]
 mimicbot = "mimicbot:main"
+mimicbot-prepare = "mimicbot.prepare.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio"]
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

@@ -1,0 +1,26 @@
+import pytest
+
+from mimicbot.config import Settings
+
+
+def test_defaults(monkeypatch):
+    s = Settings(_env_file=None)
+    assert s.persona_user_id == 1000001
+    assert s.namesake_user_id == 1000002
+    assert s.random_reply_chance == 0.01 and s.cooldown_minutes == 10
+    assert s.daily_request_budget == 200 and s.examples_k == 8 and s.context_messages == 60
+
+
+def test_persona_names_comma_list(monkeypatch):
+    monkeypatch.setenv("PERSONA_NAMES", "остап, остапчик ,ostap")
+    assert Settings(_env_file=None).persona_names == ["остап", "остапчик", "ostap"]
+
+
+def test_require_bot_lists_missing():
+    with pytest.raises(ValueError, match="bot_token.*group_chat_id.*owner_user_id"):
+        Settings(_env_file=None).require_bot()
+
+
+def test_legacy_telegram_bot_token_env_name(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    assert Settings(_env_file=None).bot_token.get_secret_value() == "123:abc"
