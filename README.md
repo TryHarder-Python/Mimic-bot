@@ -95,7 +95,8 @@ Available to group admins and the owner:
 |---|---|
 | `/mimic_on`, `/mimic_off` | enable / silence all replies |
 | `/mimic_status` | on/off, model, random-reply chance, today's LLM requests, stored messages |
-| `/mimic_chance 5` | set unprompted replies to 5% of messages (0–100) |
+
+The chance of unprompted replies is `RANDOM_REPLY_CHANCE` in `.env` (restart to apply).
 
 ### When it stays silent
 
@@ -139,6 +140,8 @@ uv run pytest                                          # all tests
 uv run pytest tests/test_triggers.py::test_name_forms -v
 ```
 
-Layout: `src/mimicbot/` — `config.py` (settings), `export_parser.py`, `db.py`, `triggers.py`,
-`budget.py`, `embeddings.py` + `retriever.py`, `llm.py` (the only provider-aware module),
-`persona.py` + `prompt.py`, `reply_service.py`, `prepare/` (offline CLI), `bot/` (aiogram).
+Layout: `src/mimicbot/` — `config.py` (settings), `models.py` (`ChatMessage`, `Media`),
+`export_parser.py`, `db.py`, `triggers.py`, `budget.py`, `embeddings.py` + `retriever.py`,
+`llm.py` (the only provider-aware module), `persona.py` + `prompt.py`, `reply_service.py`
+(prompt + LLM), `chat_service.py` (what the bot does with messages and commands),
+`prepare/` (offline CLI), `bot/` (aiogram: `handlers/`, `filters.py`, `delivery.py`, `app.py`).

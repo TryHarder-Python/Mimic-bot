@@ -33,12 +33,15 @@ docker compose up -d --build && docker compose logs -f bot   # bot in Docker, ./
 Package `src/mimicbot/`, two entry points:
 
 - **`mimicbot-prepare`** (`prepare/cli.py`, runs on host): streams the export (several ijson passes, ~6 s each) → `prepare/corpus.py` (Ostap message + replied-to or 3 previous messages as context), embeddings, `prepare/generate.py` (profile, people notes; throttled by `PREPARE_RPM`, skips existing, stops after 5 consecutive LLM failures), seeds last 200 messages, copies `data_templates/facts.md`.
-- **`mimicbot`** (`bot/`): `handlers.py` stores each message → `triggers.py` (reply-to-bot > @mention > name > random+cooldown) → `budget.py` → `reply_service.py` (`ReplyService.generate` builds prompt via `prompt.py`/`persona.py`, `ReplyCoordinator` = one reply in flight, latest direct trigger pending, random dropped) → `bot/delivery.py` (typing delay, ≤3 messages, first as reply).
+- **`mimicbot`** (`bot/`): `bot/handlers/` (root router with `AllowedChat` filter → `admin.py` router: commands guarded by `IsAdmin` from `bot/filters.py`, then `chat.py` router: catch-all) → `chat_service.py` (`ChatService`: stores each message, on/off switch, status; `triggers.py` reply-to-bot > @mention > name > random+cooldown; `ReplyCoordinator` = one reply in flight, latest direct trigger pending, random dropped) → `reply_service.py` (`ReplyService.generate`: budget, prompt via `prompt.py`/`persona.py`, LLM, ≤3 parts) → `bot/delivery.py` (`TelegramSender`: typing delay, send; first part as reply).
 - Shared: `config.py` (`Settings`), `models.py` (`ChatMessage`, `CorpusEntry`), `content.py` (placeholders, `format_line`), `export_parser.py`, `db.py` (all SQLite, one locked connection), `embeddings.py` + `retriever.py`, `llm.py`.
 
 Conventions:
 - `llm.py` is the only provider-aware module; switching provider = `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` (+ optional `LLM_REASONING_EFFORT`). Any LLM error/429/empty output → `[]` → bot stays silent.
-- Handler dependencies come from `Dispatcher(...)` workflow data in `bot/app.py`, injected by parameter name (`db`, `settings`, `policy`, `service`, `coordinator`, `budget`, `me`).
+- Handlers are thin: aiogram `Message` → `ChatMessage.from_aiogram` → `ChatService`. Business logic and DB access live in `chat_service.py`, which doesn't import aiogram (sending goes through its `Sender` protocol).
+- Handler and filter dependencies come from `Dispatcher(settings=..., chat_service=...)` workflow data in `bot/app.py`, injected by parameter name.
+- Non-text content is a `Media` enum member (`models.py`); each adapter (export parser, aiogram) maps its own names to it.
+- Runtime config comes from `Settings` only (no DB overrides). The `settings` table holds state: `enabled`, `last_bot_reply_at`, `budget:<day>`, `persona_profile`.
 - The bot's own past messages are shown to the model as "Ostap"; Ostap's export lines ("S") are relabelled "Ostap" in corpus/samples too.
 - Hand-editable `data/profile.md` overrides the DB profile; `data/facts.md` is read on every reply.
 
@@ -46,7 +49,7 @@ Conventions:
 
 - Tests live in repo-root `tests/` (a package): `conftest.py` has the `db` fixture; shared doubles in `tests/fakes.py` (`FakeEmbedder`, `FakeLLM`, `FakeRetriever`, `FakeBot`), imported as `from tests.fakes import ...`; fixture export `tests/fixtures/mini_export.json` (invented text).
 - Build settings in tests with `Settings(_env_file=None, ...)` — the default reads the real repo-root `.env`.
-- Handlers are plain async functions: tests call `handlers.on_message(message, **deps)` with real aiogram `Message` objects and `FakeBot`.
+- `tests/test_handlers.py` feeds real `Update`s through one module-level `Dispatcher` (routers attach only once) with a fake `ChatService`; `ChatService` logic is tested with `FakeReplyService` + `FakeSender`.
 - `prepare/cli.py` imports `FastEmbedder`/`LLMClient` as module names so tests can monkeypatch `cli.FastEmbedder` / `cli.LLMClient`.
 
 ## Gotchas
