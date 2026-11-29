@@ -27,6 +27,7 @@ class Media(StrEnum):
         """`[фото]`, `[стікер 😂]`, `[опитування: куди?]`."""
         if not detail:
             return f"[{self}]"
+
         separator = ": " if self is Media.POLL else " "
         return f"[{self}{separator}{detail}]"
 
