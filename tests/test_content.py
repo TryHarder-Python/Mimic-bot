@@ -1,18 +1,12 @@
 from datetime import UTC, datetime
 
-from mimicbot.content import flatten_text, format_line, media_placeholder
+from mimicbot.content import flatten_text, format_line
 from mimicbot.models import ChatMessage
 
 
 def test_flatten_text_entities():
     assert flatten_text(["hi ", {"type": "mention", "text": "@x"}]) == "hi @x"
     assert flatten_text(None) == ""
-
-
-def test_placeholders():
-    assert media_placeholder("sticker", "😂") == "[стікер 😂]"
-    assert media_placeholder("voice_message") == "[голосове]"
-    assert media_placeholder("weird") == "[медіа]"
 
 
 def test_format_line_reply_and_truncate():

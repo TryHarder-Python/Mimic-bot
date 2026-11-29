@@ -6,8 +6,8 @@ from aiogram import Bot
 from aiogram.enums import ChatAction
 from aiogram.types import ReplyParameters
 
-from mimicbot.bot.convert import from_aiogram
 from mimicbot.db import Database
+from mimicbot.models import ChatMessage
 
 
 def typing_delay(text: str) -> float:
@@ -35,7 +35,7 @@ async def deliver(
                     message_id=reply_to_message_id, allow_sending_without_reply=True
                 )
             sent = await bot.send_message(chat_id=chat_id, text=part, **extra)
-            db.add_message(chat_id, from_aiogram(sent))
+            db.add_message(chat_id, ChatMessage.from_aiogram(sent))
             sent_any = True
     finally:
         if sent_any:  # starts the cooldown for random replies

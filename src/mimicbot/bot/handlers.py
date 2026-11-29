@@ -12,7 +12,6 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import Message, User
 
 from mimicbot.bot.commands import parse_chance, status_text
-from mimicbot.bot.convert import from_aiogram
 from mimicbot.bot.delivery import deliver
 from mimicbot.budget import RequestBudget
 from mimicbot.config import Settings
@@ -93,7 +92,11 @@ async def cmd_off(message: Message, bot: Bot, db: Database, settings: Settings) 
 
 @router.message(Command("mimic_status"))
 async def cmd_status(
-    message: Message, bot: Bot, db: Database, settings: Settings, budget: RequestBudget
+    message: Message,
+    bot: Bot,
+    db: Database,
+    settings: Settings,
+    budget: RequestBudget,
 ) -> None:
     if not await _may_command(message, bot, settings):
         return
@@ -155,7 +158,7 @@ async def on_message(
                      message.chat.id, message.chat.title or message.chat.type)
         return
 
-    msg = from_aiogram(message)
+    msg = ChatMessage.from_aiogram(message)
     if not msg.text:  # joins, pins and other service events
         return
     chat_id = message.chat.id

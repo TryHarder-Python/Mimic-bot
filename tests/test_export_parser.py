@@ -43,3 +43,11 @@ def test_iter_export_fixture():
     assert all(isinstance(m, ChatMessage) for m in msgs)
     assert sum(m.user_id == 1000001 for m in msgs) == 3
     assert read_export_chat_id(FIXTURE) == -10042
+
+
+def test_parse_voice_and_unknown_media_type():
+    voice = parse_message({"id": 9, "type": "message", "date_unixtime": "1", "from": "A",
+                           "from_id": "user1", "media_type": "voice_message", "text": ""})
+    weird = parse_message({"id": 10, "type": "message", "date_unixtime": "1", "from": "A",
+                           "from_id": "user1", "media_type": "hologram", "text": "о"})
+    assert voice.text == "[голосове]" and weird.text == "[медіа] о"

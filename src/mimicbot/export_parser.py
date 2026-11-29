@@ -4,8 +4,18 @@ from pathlib import Path
 
 import ijson
 
-from mimicbot.content import flatten_text, media_placeholder
-from mimicbot.models import ChatMessage
+from mimicbot.content import flatten_text
+from mimicbot.models import ChatMessage, Media
+
+# Export `media_type` values. Photos, polls and documents have no media_type, see _placeholder.
+_EXPORT_MEDIA = {
+    "sticker": Media.STICKER,
+    "voice_message": Media.VOICE,
+    "video_message": Media.VIDEO_NOTE,
+    "animation": Media.ANIMATION,
+    "video_file": Media.VIDEO,
+    "audio_file": Media.AUDIO,
+}
 
 
 def _user_id(from_id: object) -> int | None:
@@ -20,13 +30,14 @@ def _user_id(from_id: object) -> int | None:
 
 def _placeholder(raw: dict) -> str:
     if media_type := raw.get("media_type"):
-        return media_placeholder(media_type, emoji=raw.get("sticker_emoji"))
+        media = _EXPORT_MEDIA.get(media_type, Media.OTHER)
+        return media.placeholder(raw.get("sticker_emoji") if media is Media.STICKER else None)
     if "photo" in raw:
-        return media_placeholder("photo")
+        return Media.PHOTO.placeholder()
     if poll := raw.get("poll"):
-        return media_placeholder("poll", extra=poll.get("question"))
+        return Media.POLL.placeholder(poll.get("question"))
     if "file" in raw:  # documents have a file but no media_type
-        return media_placeholder("document")
+        return Media.DOCUMENT.placeholder()
     return ""
 
 
