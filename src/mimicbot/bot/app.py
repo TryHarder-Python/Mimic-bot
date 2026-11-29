@@ -4,13 +4,15 @@ from datetime import timedelta
 
 from aiogram import Bot, Dispatcher
 
+from mimicbot.bot.delivery import TelegramSender
 from mimicbot.bot.handlers import router
 from mimicbot.budget import RequestBudget
+from mimicbot.chat_service import ChatService
 from mimicbot.config import Settings
 from mimicbot.db import Database
 from mimicbot.embeddings import FastEmbedder
 from mimicbot.llm import LLMClient
-from mimicbot.reply_service import ReplyCoordinator, ReplyService
+from mimicbot.reply_service import ReplyService
 from mimicbot.retriever import Retriever
 from mimicbot.triggers import TriggerPolicy, build_name_pattern
 
@@ -42,16 +44,15 @@ async def run() -> None:
         me = await bot.get_me()
         policy = TriggerPolicy(
             bot_user_id=me.id,
+            bot_username=me.username,
             namesake_id=settings.namesake_user_id,
             name_pattern=build_name_pattern(settings.persona_names),
             random_chance=settings.random_reply_chance,
             cooldown=timedelta(minutes=settings.cooldown_minutes),
         )
-        service = ReplyService(db, retriever, llm, budget, settings, bot_user_id=me.id)
-        dp = Dispatcher(
-            settings=settings, db=db, policy=policy, service=service,
-            coordinator=ReplyCoordinator(), budget=budget, me=me,
-        )
+        replies = ReplyService(db, retriever, llm, budget, settings, bot_user_id=me.id)
+        chat_service = ChatService(db, settings, policy, replies, budget, TelegramSender(bot))
+        dp = Dispatcher(settings=settings, chat_service=chat_service)  # workflow data, see handlers
         dp.include_router(router)
         log.info(
             "@%s started: group %s, owner %s, model %s, %d corpus examples, %d stored messages",

@@ -21,8 +21,7 @@ class Trigger(StrEnum):
 @dataclass(frozen=True)
 class TriggerInput:
     text: str
-    reply_to_user_id: int | None
-    mentions_bot: bool
+    reply_to_user_id: int | None  # author of the replied-to message
     from_bot: bool
 
 
@@ -32,13 +31,17 @@ def build_name_pattern(stems: Sequence[str]) -> re.Pattern:
     return re.compile(rf"(?<!\w)({alternatives})\w*", re.IGNORECASE)
 
 
-@dataclass
+@dataclass(frozen=True)
 class TriggerPolicy:
     bot_user_id: int
+    bot_username: str | None
     namesake_id: int
     name_pattern: re.Pattern
     random_chance: float
     cooldown: timedelta
+
+    def mentions_bot(self, text: str) -> bool:
+        return self.bot_username is not None and f"@{self.bot_username}".lower() in text.lower()
 
     def detect(
         self,
@@ -51,7 +54,7 @@ class TriggerPolicy:
             return None
         if inp.reply_to_user_id == self.bot_user_id:
             return Trigger.REPLY_TO_BOT
-        if inp.mentions_bot:
+        if self.mentions_bot(inp.text):
             return Trigger.MENTION
         # "Ostap 2" is a different person: talking to him by name is not talking to us.
         if self.name_pattern.search(inp.text) and inp.reply_to_user_id != self.namesake_id:

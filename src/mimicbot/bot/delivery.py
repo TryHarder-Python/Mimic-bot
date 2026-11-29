@@ -1,12 +1,10 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime
+from collections.abc import Awaitable, Callable
 
 from aiogram import Bot
 from aiogram.enums import ChatAction
 from aiogram.types import ReplyParameters
 
-from mimicbot.db import Database
 from mimicbot.models import ChatMessage
 
 
@@ -15,28 +13,19 @@ def typing_delay(text: str) -> float:
     return min(6.0, max(1.0, 1.0 + len(text) / 30))
 
 
-async def deliver(
-    bot: Bot,
-    db: Database,
-    chat_id: int,
-    reply_to_message_id: int,
-    parts: Sequence[str],
-    sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
-) -> None:
-    """Send the parts as separate messages, the first one as a reply to the trigger."""
-    sent_any = False
-    try:
-        for index, part in enumerate(parts):
-            await bot.send_chat_action(chat_id=chat_id, action=ChatAction.TYPING)
-            await sleep(typing_delay(part))
-            extra = {}
-            if index == 0:
-                extra["reply_parameters"] = ReplyParameters(
-                    message_id=reply_to_message_id, allow_sending_without_reply=True
-                )
-            sent = await bot.send_message(chat_id=chat_id, text=part, **extra)
-            db.add_message(chat_id, ChatMessage.from_aiogram(sent))
-            sent_any = True
-    finally:
-        if sent_any:  # starts the cooldown for random replies
-            db.set_setting("last_bot_reply_at", datetime.now(UTC).isoformat())
+class TelegramSender:
+    """`chat_service.Sender` over the Bot API: shows "typing…" for a while, then sends."""
+
+    def __init__(self, bot: Bot, sleep: Callable[[float], Awaitable[object]] = asyncio.sleep) -> None:
+        self.bot = bot
+        self.sleep = sleep
+
+    async def send(self, chat_id: int, text: str, reply_to: int | None) -> ChatMessage:
+        await self.bot.send_chat_action(chat_id=chat_id, action=ChatAction.TYPING)
+        await self.sleep(typing_delay(text))
+        extra = {}
+        if reply_to is not None:
+            # the trigger may be deleted while we "type": then send without the reply
+            extra["reply_parameters"] = ReplyParameters(message_id=reply_to, allow_sending_without_reply=True)
+        sent = await self.bot.send_message(chat_id=chat_id, text=text, **extra)
+        return ChatMessage.from_aiogram(sent)

@@ -1,92 +1,105 @@
-import re
-from datetime import UTC, datetime, timedelta
+"""Handlers wired as in production: updates go through a Dispatcher with the real routers."""
+from datetime import UTC, datetime
 
 import pytest
-from aiogram.types import Chat, Message, User
+from aiogram import Dispatcher
+from aiogram.dispatcher.event.bases import UNHANDLED
+from aiogram.types import Chat, Message, Update, User
 
-from mimicbot.bot import delivery, handlers
+from mimicbot.bot import handlers
+from mimicbot.bot.handlers.admin import status_text
+from mimicbot.chat_service import BotStatus
 from mimicbot.config import Settings
-from mimicbot.reply_service import ReplyCoordinator
-from mimicbot.triggers import Trigger, TriggerPolicy, build_name_pattern
 from tests.fakes import FakeBot
 
 GROUP_ID = -1001
 OWNER = 7
+SETTINGS = Settings(_env_file=None, group_chat_id=GROUP_ID, owner_user_id=OWNER)
 MARKO = User(id=1, is_bot=False, first_name="Марко")
+OWNER_USER = User(id=OWNER, is_bot=False, first_name="Owner")
+STATUS = BotStatus(enabled=True, model="m-1", chance=0.05, used=3, limit=200, stored=42)
+
+dp = Dispatcher()  # routers can be attached only once, so one dispatcher for the module
+dp.include_router(handlers.router)
 
 
-class FakeService:
-    def __init__(self, parts):
-        self.parts, self.calls = parts, []
+class FakeChatService:
+    def __init__(self) -> None:
+        self.handled: list[tuple] = []
+        self.enabled: list[bool] = []
 
-    async def generate(self, chat_id, msg, trigger):
-        self.calls.append((chat_id, msg.message_id, trigger))
-        return self.parts
+    async def handle_message(self, chat_id, msg, *, reply_to_user_id, private):
+        self.handled.append((chat_id, msg.text, reply_to_user_id, private))
+
+    def set_enabled(self, enabled):
+        self.enabled.append(enabled)
+
+    def status(self):
+        return STATUS
 
 
 @pytest.fixture
-def env(db, monkeypatch):
-    monkeypatch.setattr(delivery, "typing_delay", lambda text: 0)
-    bot = FakeBot()
-    deps = dict(
-        bot=bot, db=db, me=bot.me, service=FakeService(["йо"]), coordinator=ReplyCoordinator(),
-        settings=Settings(_env_file=None, group_chat_id=GROUP_ID, owner_user_id=OWNER, bot_token="1:x"),
-        policy=TriggerPolicy(bot_user_id=bot.me.id, namesake_id=1000002,
-                             name_pattern=build_name_pattern(["остап"]), random_chance=0.0,
-                             cooldown=timedelta(minutes=10)),
-    )
-    return deps
+def chat_service():
+    return FakeChatService()
 
 
-def message(text, chat_id=GROUP_ID, chat_type="supergroup", user=MARKO, message_id=1, **kw):
-    return Message(message_id=message_id, date=datetime.now(UTC), chat=Chat(id=chat_id, type=chat_type),
+def message(text, chat_id=GROUP_ID, chat_type="supergroup", user=MARKO, **kw):
+    return Message(message_id=10, date=datetime.now(UTC), chat=Chat(id=chat_id, type=chat_type),
                    from_user=user, text=text, **kw)
 
 
-async def test_name_trigger_replies_and_stores(env):
-    await handlers.on_message(message("остап, як ти?"), **env)
-    assert env["service"].calls == [(GROUP_ID, 1, Trigger.NAME)]
-    assert env["bot"].sent[0]["text"] == "йо" and env["bot"].sent[0]["reply_parameters"].message_id == 1
-    assert env["db"].count_messages(GROUP_ID) == 2  # the trigger + the bot's reply
+async def feed(msg, chat_service, bot=None):
+    bot = bot or FakeBot()
+    result = await dp.feed_update(bot, Update(update_id=1, message=msg),
+                                  chat_service=chat_service, settings=SETTINGS)
+    return result, bot
 
 
-async def test_reply_to_bot_triggers(env):
-    bot_msg = message("я тут", user=env["me"], message_id=1)
-    await handlers.on_message(message("ну ок", message_id=2, reply_to_message=bot_msg), **env)
-    assert env["service"].calls[0][2] is Trigger.REPLY_TO_BOT
+def replies(bot):
+    return [call.text for call in bot.calls]
 
 
-async def test_other_chats_ignored(env):
-    await handlers.on_message(message("остап", chat_id=-999), **env)
-    await handlers.on_message(message("остап", chat_id=5, chat_type="private",
-                                      user=User(id=5, is_bot=False, first_name="X")), **env)
-    assert env["service"].calls == [] and env["db"].count_messages(-999) == 0
+async def test_group_message_goes_to_chat_service(chat_service):
+    original = message("я тут", user=User(id=99, is_bot=True, first_name="MimicBot"))
+    await feed(message("ну ок", reply_to_message=original), chat_service)
+    assert chat_service.handled == [(GROUP_ID, "ну ок", 99, False)]
 
 
-async def test_owner_private_chat_always_answers(env):
-    owner = User(id=OWNER, is_bot=False, first_name="Owner")
-    await handlers.on_message(message("як справи", chat_id=OWNER, chat_type="private", user=owner), **env)
-    assert env["service"].calls == [(OWNER, 1, Trigger.MENTION)]
+async def test_owner_private_chat_is_private(chat_service):
+    await feed(message("як справи", chat_id=OWNER, chat_type="private", user=OWNER_USER), chat_service)
+    assert chat_service.handled == [(OWNER, "як справи", None, True)]
 
 
-async def test_disabled_stores_but_stays_silent(env):
-    env["db"].set_setting("enabled", "0")
-    await handlers.on_message(message("остап"), **env)
-    assert env["service"].calls == [] and env["db"].count_messages(GROUP_ID) == 1
+@pytest.mark.parametrize(("chat_id", "chat_type"), [(-999, "supergroup"), (5, "private")])
+async def test_other_chats_ignored(chat_service, chat_id, chat_type):
+    result, _ = await feed(message("остап", chat_id=chat_id, chat_type=chat_type), chat_service)
+    assert result is UNHANDLED and chat_service.handled == []
 
 
-async def test_random_chance_override_from_setting(env):
-    env["db"].set_setting("random_chance", "1.0")
-    await handlers.on_message(message("звичайний текст"), **env)
-    assert env["service"].calls[0][2] is Trigger.RANDOM
+async def test_admin_switches_off_and_on(chat_service):
+    _, bot = await feed(message("/mimic_off", user=OWNER_USER), chat_service)
+    await feed(message("/mimic_on", user=OWNER_USER), chat_service, bot)
+    assert chat_service.enabled == [False, True]
+    assert replies(bot) == ["Остап мовчить ⛔", "Остап знову на зв'язку ✅"]
+    assert chat_service.handled == []  # commands are not chat messages
 
 
-async def test_mention_case_insensitive(env):
-    await handlers.on_message(message("@Mimic_Test_Bot привіт"), **env)
-    assert env["service"].calls[0][2] is Trigger.MENTION
+async def test_admin_status(chat_service):
+    _, bot = await feed(message("/mimic_status", user=OWNER_USER), chat_service)
+    assert replies(bot) == [status_text(STATUS)]
 
 
-async def test_service_message_without_text_not_stored(env):
-    joined = message(None, new_chat_members=[MARKO])
-    await handlers.on_message(joined, **env)
-    assert env["db"].count_messages(GROUP_ID) == 0 and env["service"].calls == []
+async def test_non_admin_command_is_swallowed(chat_service):
+    _, bot = await feed(message("/mimic_off"), chat_service, FakeBot(member_status="member"))
+    assert chat_service.enabled == [] and replies(bot) == []
+    assert chat_service.handled == []  # not stored, not answered as Ostap
+
+
+async def test_group_admin_can_command(chat_service):
+    await feed(message("/mimic_off"), chat_service, FakeBot(member_status="administrator"))
+    assert chat_service.enabled == [False]
+
+
+def test_status_text():
+    text = status_text(STATUS)
+    assert "m-1" in text and "5%" in text and "3/200" in text and "42" in text and "увімкнено" in text

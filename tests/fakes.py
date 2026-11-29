@@ -52,12 +52,28 @@ class FakeRetriever:
 class FakeBot:
     """Records Bot API calls; send_message returns a real aiogram Message from the bot."""
 
-    def __init__(self, bot_id: int = 99, name: str = "MimicBot") -> None:
+    def __init__(self, bot_id: int = 99, name: str = "MimicBot", member_status: str = "member") -> None:
         from aiogram.types import User
 
+        self.id = bot_id
         self.me = User(id=bot_id, is_bot=True, first_name=name, username="mimic_test_bot")
+        self.calls: list = []  # API methods awaited through shortcuts like message.reply()
+        self.member_status = member_status  # what get_chat_member reports; "error" raises
         self.actions: list[dict] = []
         self.sent: list[dict] = []
+
+    async def get_chat_member(self, chat_id, user_id):
+        from types import SimpleNamespace
+
+        from aiogram.exceptions import TelegramAPIError
+
+        if self.member_status == "error":
+            raise TelegramAPIError(method=None, message="Bad Request: chat not found")
+        return SimpleNamespace(status=self.member_status)
+
+    async def __call__(self, method, request_timeout=None):
+        self.calls.append(method)
+        return True
 
     async def send_chat_action(self, **kwargs):
         self.actions.append(kwargs)
@@ -71,3 +87,33 @@ class FakeBot:
         self.sent.append({"chat_id": chat_id, "text": text, **kwargs})
         return Message(message_id=1000 + len(self.sent), date=datetime.now(UTC),
                        chat=Chat(id=chat_id, type="supergroup"), from_user=self.me, text=text)
+
+
+class FakeReplyService:
+    """Stands in for ReplyService: answers every trigger with `parts`."""
+
+    def __init__(self, parts: Sequence[str] = ("йо",)) -> None:
+        self.parts = list(parts)
+        self.calls: list[tuple] = []
+
+    async def generate(self, chat_id, msg, trigger):
+        self.calls.append((chat_id, msg.message_id, trigger))
+        return self.parts
+
+
+class FakeSender:
+    """Stands in for TelegramSender: records what was sent, returns it as the bot's message."""
+
+    def __init__(self, bot_id: int = 99) -> None:
+        self.bot_id = bot_id
+        self.sent: list[tuple[int, str, int | None]] = []
+
+    async def send(self, chat_id: int, text: str, reply_to: int | None):
+        from datetime import UTC, datetime
+
+        from mimicbot.models import ChatMessage
+
+        self.sent.append((chat_id, text, reply_to))
+        return ChatMessage(message_id=1000 + len(self.sent), user_id=self.bot_id, name="MimicBot",
+                           username="mimic_test_bot", text=text, reply_to=reply_to,
+                           date=datetime.now(UTC), is_bot=True)

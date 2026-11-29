@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -5,13 +6,13 @@ import pytest
 from mimicbot.triggers import Trigger, TriggerInput, TriggerPolicy, build_name_pattern
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
-P = TriggerPolicy(bot_user_id=99, namesake_id=1000002,
+P = TriggerPolicy(bot_user_id=99, bot_username="mimic_test_bot", namesake_id=1000002,
                   name_pattern=build_name_pattern(["остап", "остап", "остап", "ostap"]),
                   random_chance=0.01, cooldown=timedelta(minutes=10))
 
 
-def inp(text="", reply_to=None, mentions=False, from_bot=False):
-    return TriggerInput(text, reply_to, mentions, from_bot)
+def inp(text="", reply_to=None, from_bot=False):
+    return TriggerInput(text, reply_to, from_bot)
 
 
 @pytest.mark.parametrize("text", ["остап де ти", "ОСТАПЕ!", "бачив остапа?", "остапу привіт", "Ostap go", "остапчик"])
@@ -29,8 +30,17 @@ def test_name_ignored_when_replying_to_namesake():
 
 
 def test_priority():
-    assert P.detect(inp("остап", reply_to=99, mentions=True), NOW, None) is Trigger.REPLY_TO_BOT
-    assert P.detect(inp("остап", mentions=True), NOW, None) is Trigger.MENTION
+    assert P.detect(inp("остап @mimic_test_bot", reply_to=99), NOW, None) is Trigger.REPLY_TO_BOT
+    assert P.detect(inp("остап @mimic_test_bot"), NOW, None) is Trigger.MENTION
+
+
+def test_mention_case_insensitive():
+    assert P.detect(inp("@Mimic_Test_Bot привіт"), NOW, None, rng=lambda: 1.0) is Trigger.MENTION
+
+
+def test_no_mention_without_bot_username():
+    p = replace(P, bot_username=None, name_pattern=build_name_pattern(["zzz"]))
+    assert p.detect(inp("@mimic_test_bot привіт"), NOW, None, rng=lambda: 1.0) is None
 
 
 def test_from_bot_never():
