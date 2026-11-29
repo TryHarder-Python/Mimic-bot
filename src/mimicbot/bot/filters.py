@@ -30,8 +30,10 @@ class AllowedChat(Filter):
             return True
         if chat.id not in self._ignored:
             self._ignored.add(chat.id)
-            log.info("ignoring chat %s (%s): not GROUP_CHAT_ID / owner's private chat",
-                     chat.id, chat.title or chat.type)
+            log.info(
+                "ignoring chat %s (%s): not GROUP_CHAT_ID / owner's private chat",
+                chat.id, chat.title or chat.type
+            )
         return False
 
 
@@ -48,9 +50,11 @@ class IsAdmin(Filter):
             return True
         if message.chat.type == ChatType.PRIVATE:
             return False
+
         try:
             member = await bot.get_chat_member(message.chat.id, user.id)
         except TelegramAPIError:
             log.exception("could not check admin status of %s", user.id)
             return False
+
         return member.status in _ADMIN_STATUSES

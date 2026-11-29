@@ -52,11 +52,13 @@ def _aiogram_placeholder(message: "Message") -> str:
     media = _AIOGRAM_MEDIA.get(message.content_type)
     if media is None:
         return ""
+
     detail = None
     if media is Media.STICKER:
         detail = message.sticker.emoji
     elif media is Media.POLL:
         detail = message.poll.question
+
     return media.placeholder(detail)
 
 

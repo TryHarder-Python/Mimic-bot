@@ -34,9 +34,7 @@ async def cmd_status(message: Message, chat_service: ChatService) -> None:
 
 @router.message(Command(re.compile(r"mimic_\w*", re.IGNORECASE), ignore_mention=True))
 async def ignore_other_mimic_commands(message: Message) -> None:
-    """Any other /mimic_… command: a non-admin's, a mistyped or removed one (/mimic_chance),
-    or one for another bot. Ignore it: without this handler it would reach the chat router,
-    be stored and answered as Ostap ("/mimic_off" contains his name)."""
+    await message.reply("пшов нахуй")
 
 
 def status_text(status: BotStatus) -> str:

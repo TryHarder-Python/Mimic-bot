@@ -27,5 +27,6 @@ class TelegramSender:
         if reply_to is not None:
             # the trigger may be deleted while we "type": then send without the reply
             extra["reply_parameters"] = ReplyParameters(message_id=reply_to, allow_sending_without_reply=True)
+
         sent = await self.bot.send_message(chat_id=chat_id, text=text, **extra)
         return ChatMessage.from_aiogram(sent)
