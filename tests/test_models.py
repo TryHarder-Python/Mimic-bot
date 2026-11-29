@@ -4,6 +4,7 @@ from aiogram.types import (
     Animation,
     Chat,
     Document,
+    LivePhoto,
     Message,
     PhotoSize,
     Poll,
@@ -53,6 +54,13 @@ def test_from_aiogram_gif_is_not_a_file():  # Telegram sets both animation and d
     gif = Animation(file_id="f", file_unique_id="u", width=1, height=1, duration=1)
     doc = Document(file_id="f", file_unique_id="u")
     assert ChatMessage.from_aiogram(tg(animation=gif, document=doc)).text == "[гіфка]"
+
+
+def test_from_aiogram_live_photo_is_a_photo():  # Telegram sets both live_photo and photo
+    photo = [PhotoSize(file_id="f", file_unique_id="u", width=1, height=1)]
+    live = LivePhoto.model_construct()
+    assert ChatMessage.from_aiogram(tg(live_photo=live, photo=photo)).text == "[фото]"
+    assert ChatMessage.from_aiogram(tg(live_photo=live, photo=photo, caption="о")).text == "[фото] о"
 
 
 def test_from_aiogram_voice_and_poll():

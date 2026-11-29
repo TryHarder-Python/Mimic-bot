@@ -1,5 +1,5 @@
 """Handlers wired as in production: updates go through a Dispatcher with the real routers."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from aiogram import Dispatcher
@@ -7,10 +7,13 @@ from aiogram.dispatcher.event.bases import UNHANDLED
 from aiogram.types import Chat, Message, Update, User
 
 from mimicbot.bot import handlers
+from mimicbot.bot.delivery import TelegramSender
 from mimicbot.bot.handlers.admin import status_text
-from mimicbot.chat_service import BotStatus
+from mimicbot.budget import RequestBudget
+from mimicbot.chat_service import BotStatus, ChatService
 from mimicbot.config import Settings
-from tests.fakes import FakeBot
+from mimicbot.triggers import TriggerPolicy, build_name_pattern
+from tests.fakes import FakeBot, FakeReplyService
 
 GROUP_ID = -1001
 OWNER = 7
@@ -98,6 +101,41 @@ async def test_non_admin_command_is_swallowed(chat_service):
 async def test_group_admin_can_command(chat_service):
     await feed(message("/mimic_off"), chat_service, FakeBot(member_status="administrator"))
     assert chat_service.enabled == [False]
+
+
+async def test_command_with_bot_mention(chat_service):  # what the "/" menu sends in groups
+    await feed(message("/mimic_off@mimic_test_bot", user=OWNER_USER), chat_service)
+    _, bot = await feed(message("/mimic_off@mimic_test_bot"), chat_service, FakeBot(member_status="member"))
+    assert chat_service.enabled == [False] and replies(bot) == [] and chat_service.handled == []
+
+
+@pytest.mark.parametrize("text", ["/mimic_chance 5", "/MIMIC_OFF", "/mimic_off@OtherBot"])
+async def test_other_mimic_commands_are_swallowed(chat_service, text):
+    _, bot = await feed(message(text, user=OWNER_USER), chat_service)
+    assert chat_service.handled == [] and chat_service.enabled == [] and replies(bot) == []
+
+
+async def test_admin_of_a_foreign_group_cannot_switch_off(chat_service):
+    bot = FakeBot(member_status="creator")
+    result, _ = await feed(message("/mimic_off", chat_id=-999), chat_service, bot)
+    assert result is UNHANDLED and chat_service.enabled == []
+
+
+async def test_real_chat_service_answers_through_telegram(db):
+    """Wiring check with the real ChatService and TelegramSender (only LLM and Bot API faked)."""
+    bot = FakeBot()
+
+    async def no_sleep(seconds):
+        pass
+
+    policy = TriggerPolicy(bot_user_id=bot.id, bot_username="mimic_test_bot", namesake_id=1000002,
+                           name_pattern=build_name_pattern(["остап"]), random_chance=0.0,
+                           cooldown=timedelta(minutes=10))
+    service = ChatService(db, SETTINGS, policy, FakeReplyService(["йо"]), RequestBudget(db, 200),
+                          TelegramSender(bot, sleep=no_sleep))
+    await feed(message("остап, ти тут?"), service, bot)
+    assert [m["text"] for m in bot.sent] == ["йо"] and bot.sent[0]["reply_parameters"].message_id == 10
+    assert db.count_messages(GROUP_ID) == 2
 
 
 def test_status_text():

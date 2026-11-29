@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     llm_reasoning_effort: str | None = None  # e.g. "low": faster, cheaper thinking; unset = provider default
 
     # Behaviour
-    random_reply_chance: float = 0.01
+    random_reply_chance: float = Field(0.01, ge=0, le=1)  # probability, not percent
     daily_request_budget: int = 200
     cooldown_minutes: int = 10
     context_messages: int = 60

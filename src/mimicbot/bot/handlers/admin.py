@@ -3,6 +3,8 @@
 `IsAdmin` sits on each handler after `Command`, not on the router: a router filter runs for
 every message, and the admin check may call the Bot API."""
 
+import re
+
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
@@ -30,10 +32,11 @@ async def cmd_status(message: Message, chat_service: ChatService) -> None:
     await message.reply(status_text(chat_service.status()))
 
 
-@router.message(Command("mimic_on", "mimic_off", "mimic_status"))
-async def not_admin(message: Message) -> None:
-    """Someone else tried an admin command: ignore it. Without this handler it would reach
-    the chat router, be stored and answered as Ostap ("/mimic_off" contains his name)."""
+@router.message(Command(re.compile(r"mimic_\w*", re.IGNORECASE), ignore_mention=True))
+async def ignore_other_mimic_commands(message: Message) -> None:
+    """Any other /mimic_… command: a non-admin's, a mistyped or removed one (/mimic_chance),
+    or one for another bot. Ignore it: without this handler it would reach the chat router,
+    be stored and answered as Ostap ("/mimic_off" contains his name)."""
 
 
 def status_text(status: BotStatus) -> str:

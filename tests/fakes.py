@@ -56,7 +56,7 @@ class FakeBot:
         from aiogram.types import User
 
         self.id = bot_id
-        self.me = User(id=bot_id, is_bot=True, first_name=name, username="mimic_test_bot")
+        self.user = User(id=bot_id, is_bot=True, first_name=name, username="mimic_test_bot")
         self.calls: list = []  # API methods awaited through shortcuts like message.reply()
         self.member_status = member_status  # what get_chat_member reports; "error" raises
         self.actions: list[dict] = []
@@ -70,6 +70,9 @@ class FakeBot:
         if self.member_status == "error":
             raise TelegramAPIError(method=None, message="Bad Request: chat not found")
         return SimpleNamespace(status=self.member_status)
+
+    async def me(self):  # aiogram's Command filter calls this for "/cmd@botname"
+        return self.user
 
     async def __call__(self, method, request_timeout=None):
         self.calls.append(method)
@@ -86,7 +89,7 @@ class FakeBot:
 
         self.sent.append({"chat_id": chat_id, "text": text, **kwargs})
         return Message(message_id=1000 + len(self.sent), date=datetime.now(UTC),
-                       chat=Chat(id=chat_id, type="supergroup"), from_user=self.me, text=text)
+                       chat=Chat(id=chat_id, type="supergroup"), from_user=self.user, text=text)
 
 
 class FakeReplyService:

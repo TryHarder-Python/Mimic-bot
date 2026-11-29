@@ -1,5 +1,5 @@
-"""aiogram filters. Like handlers, they get `settings` (and `bot`) from the Dispatcher's
-workflow data by parameter name."""
+"""aiogram filters. Like handlers, they get dependencies by parameter name: `settings` from
+the Dispatcher's workflow data, `bot` from aiogram itself."""
 
 import logging
 

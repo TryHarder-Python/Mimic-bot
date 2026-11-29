@@ -41,7 +41,7 @@ async def run() -> None:
     # No default parse_mode: model output is plain text and may contain "<" or "*".
     bot = Bot(token=settings.bot_token.get_secret_value())
     try:
-        me = await bot.get_me()
+        me = await bot.me()  # cached: Command filters reuse it for /cmd@botname
         policy = TriggerPolicy(
             bot_user_id=me.id,
             bot_username=me.username,

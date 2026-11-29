@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from mimicbot.config import Settings
 
@@ -28,3 +29,9 @@ def test_require_bot_lists_missing():
 def test_legacy_telegram_bot_token_env_name(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
     assert Settings(_env_file=None).bot_token.get_secret_value() == "123:abc"
+
+
+@pytest.mark.parametrize("chance", [5, -0.1])
+def test_random_reply_chance_is_a_probability(chance):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, random_reply_chance=chance)

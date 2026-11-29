@@ -8,7 +8,7 @@ The owner is writing this project **by hand to learn how to build LLM-powered Te
 
 ## Project
 
-MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: all 10 plan tasks implemented (2026-11-27), 95 tests green; the manual end-to-end run in the real group (plan Task 10 Step 9) is still pending. Source of truth for intent:
+MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: all 10 plan tasks implemented (2026-11-27), bot layer refactored into handlers/ + ChatService (2026-11-29), 134 tests green; the manual end-to-end run in the real group (plan Task 10 Step 9) is still pending. Source of truth for intent:
 
 - Spec: `docs/superpowers/specs/2026-11-12-mimicbot-design.md`
 - Plan (10 tasks, interfaces + tests per task): `docs/superpowers/plans/2026-11-18-mimicbot.md`
@@ -16,7 +16,7 @@ MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member
 
 ## Commands
 
-uv-managed, Python 3.14 (`.python-version`). Only branch is `main`; no git remote configured.
+uv-managed, Python 3.14 (`.python-version`). No git remote configured.
 
 ```bash
 uv sync                                   # install deps (incl. dev group: pytest, pytest-asyncio)
@@ -34,11 +34,11 @@ Package `src/mimicbot/`, two entry points:
 
 - **`mimicbot-prepare`** (`prepare/cli.py`, runs on host): streams the export (several ijson passes, ~6 s each) → `prepare/corpus.py` (Ostap message + replied-to or 3 previous messages as context), embeddings, `prepare/generate.py` (profile, people notes; throttled by `PREPARE_RPM`, skips existing, stops after 5 consecutive LLM failures), seeds last 200 messages, copies `data_templates/facts.md`.
 - **`mimicbot`** (`bot/`): `bot/handlers/` (root router with `AllowedChat` filter → `admin.py` router: commands guarded by `IsAdmin` from `bot/filters.py`, then `chat.py` router: catch-all) → `chat_service.py` (`ChatService`: stores each message, on/off switch, status; `triggers.py` reply-to-bot > @mention > name > random+cooldown; `ReplyCoordinator` = one reply in flight, latest direct trigger pending, random dropped) → `reply_service.py` (`ReplyService.generate`: budget, prompt via `prompt.py`/`persona.py`, LLM, ≤3 parts) → `bot/delivery.py` (`TelegramSender`: typing delay, send; first part as reply).
-- Shared: `config.py` (`Settings`), `models.py` (`ChatMessage`, `CorpusEntry`), `content.py` (placeholders, `format_line`), `export_parser.py`, `db.py` (all SQLite, one locked connection), `embeddings.py` + `retriever.py`, `llm.py`.
+- Shared: `config.py` (`Settings`), `models.py` (`ChatMessage` + `from_aiogram`, `Media`, `CorpusEntry`), `content.py` (`flatten_text`, `format_line`), `export_parser.py`, `db.py` (all SQLite, one locked connection), `embeddings.py` + `retriever.py`, `llm.py`.
 
 Conventions:
 - `llm.py` is the only provider-aware module; switching provider = `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` (+ optional `LLM_REASONING_EFFORT`). Any LLM error/429/empty output → `[]` → bot stays silent.
-- Handlers are thin: aiogram `Message` → `ChatMessage.from_aiogram` → `ChatService`. Business logic and DB access live in `chat_service.py`, which doesn't import aiogram (sending goes through its `Sender` protocol).
+- Handlers are thin: aiogram `Message` → `ChatMessage.from_aiogram` → `ChatService`. Business logic and DB access live in `chat_service.py`, which has no aiogram code (sending goes through its `Sender` protocol; only `models.py` imports aiogram's `ContentType` for `from_aiogram`).
 - Handler and filter dependencies come from `Dispatcher(settings=..., chat_service=...)` workflow data in `bot/app.py`, injected by parameter name.
 - Non-text content is a `Media` enum member (`models.py`); each adapter (export parser, aiogram) maps its own names to it.
 - Runtime config comes from `Settings` only (no DB overrides). The `settings` table holds state: `enabled`, `last_bot_reply_at`, `budget:<day>`, `persona_profile`.
@@ -47,7 +47,7 @@ Conventions:
 
 ## Testing
 
-- Tests live in repo-root `tests/` (a package): `conftest.py` has the `db` fixture; shared doubles in `tests/fakes.py` (`FakeEmbedder`, `FakeLLM`, `FakeRetriever`, `FakeBot`), imported as `from tests.fakes import ...`; fixture export `tests/fixtures/mini_export.json` (invented text).
+- Tests live in repo-root `tests/` (a package): `conftest.py` has the `db` fixture; shared doubles in `tests/fakes.py` (`FakeEmbedder`, `FakeLLM`, `FakeRetriever`, `FakeBot` with async `me()` like the real Bot, `FakeReplyService`, `FakeSender`), imported as `from tests.fakes import ...`; fixture export `tests/fixtures/mini_export.json` (invented text).
 - Build settings in tests with `Settings(_env_file=None, ...)` — the default reads the real repo-root `.env`.
 - `tests/test_handlers.py` feeds real `Update`s through one module-level `Dispatcher` (routers attach only once) with a fake `ChatService`; `ChatService` logic is tested with `FakeReplyService` + `FakeSender`.
 - `prepare/cli.py` imports `FastEmbedder`/`LLMClient` as module names so tests can monkeypatch `cli.FastEmbedder` / `cli.LLMClient`.

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from mimicbot.budget import RequestBudget
-from mimicbot.chat_service import ChatService
+from mimicbot.chat_service import LAST_REPLY_KEY, ChatService
 from mimicbot.config import Settings
 from mimicbot.models import ChatMessage
 from mimicbot.triggers import Trigger, TriggerPolicy, build_name_pattern
@@ -112,3 +112,25 @@ async def test_status(service, db):
     status = service.status()
     assert (status.enabled, status.model, status.chance, status.used, status.limit, status.stored) == (
         False, "m-1", 0.0, 0, 200, 1)
+
+
+async def test_empty_answer_sends_nothing(db):
+    service = make_service(db, parts=[])
+    await handle(service, msg("остап"))
+    assert service.sender.sent == [] and db.get_setting(LAST_REPLY_KEY) is None
+
+
+async def test_send_failing_halfway_keeps_what_was_sent(db, caplog):
+    service = make_service(db, parts=["а", "б", "в"])
+    real_send = service.sender.send
+
+    async def flaky_send(chat_id, text, reply_to):
+        if text == "б":
+            raise RuntimeError("telegram is down")
+        return await real_send(chat_id, text, reply_to)
+
+    service.sender.send = flaky_send
+    await handle(service, msg("остап"))  # the coordinator logs the error, nothing raises
+    assert service.sender.sent == [(GROUP, "а", 1)]
+    assert db.count_messages(GROUP) == 2 and db.get_setting(LAST_REPLY_KEY) is not None
+    assert "reply job for message 1 failed" in caplog.text

@@ -36,6 +36,7 @@ class Media(StrEnum):
 _AIOGRAM_MEDIA = {
     ContentType.STICKER: Media.STICKER,
     ContentType.PHOTO: Media.PHOTO,
+    ContentType.LIVE_PHOTO: Media.PHOTO,  # also has `photo`, but content_type says LIVE_PHOTO
     ContentType.VOICE: Media.VOICE,
     ContentType.VIDEO_NOTE: Media.VIDEO_NOTE,
     ContentType.ANIMATION: Media.ANIMATION,  # aiogram checks animation before document
