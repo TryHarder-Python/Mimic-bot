@@ -18,7 +18,11 @@ from mimicbot.triggers import Trigger, TriggerInput, TriggerPolicy
 log = logging.getLogger(__name__)
 
 ENABLED_KEY = "enabled"  # "0" after /mimic_off; missing or "1" = on
-LAST_REPLY_KEY = "last_bot_reply_at"  # ISO time of the bot's last sent message
+
+
+def last_reply_key(chat_id: int) -> str:
+    """Settings key with the ISO time of the bot's last message in this chat (random-reply cooldown)."""
+    return f"last_bot_reply_at:{chat_id}"
 
 
 class Sender(Protocol):
@@ -67,7 +71,7 @@ class ChatService:
         self._remember(chat_id, msg)
         if not self.is_enabled():
             return
-        trigger = self._detect(msg, reply_to_user_id, private)
+        trigger = self._detect(chat_id, msg, reply_to_user_id, private)
         if trigger is None:
             return
         log.info("trigger %s on message %s from %s", trigger, msg.message_id, msg.name)
@@ -94,14 +98,20 @@ class ChatService:
         if msg.user_id is not None:
             self.db.upsert_user(msg.user_id, msg.name, msg.username, msg.date)
 
-    def _detect(self, msg: ChatMessage, reply_to_user_id: int | None, private: bool) -> Trigger | None:
+    def _detect(
+        self,
+        chat_id: int,
+        msg: ChatMessage,
+        reply_to_user_id: int | None,
+        private: bool,
+    ) -> Trigger | None:
         if private:
             return Trigger.MENTION  # owner testing: always answer
         inp = TriggerInput(text=msg.text, reply_to_user_id=reply_to_user_id, from_bot=msg.is_bot)
-        return self.policy.detect(inp, self.now(), self._last_reply_at())
+        return self.policy.detect(inp, self.now(), self._last_reply_at(chat_id))
 
-    def _last_reply_at(self) -> datetime | None:
-        raw = self.db.get_setting(LAST_REPLY_KEY)
+    def _last_reply_at(self, chat_id: int) -> datetime | None:
+        raw = self.db.get_setting(last_reply_key(chat_id))
         try:
             return datetime.fromisoformat(raw) if raw else None
         except ValueError:
@@ -113,4 +123,4 @@ class ChatService:
         for index, part in enumerate(parts):
             sent = await self.sender.send(chat_id, part, reply_to=msg.message_id if index == 0 else None)
             self.db.add_message(chat_id, sent)
-            self.db.set_setting(LAST_REPLY_KEY, self.now().isoformat())  # random-reply cooldown
+            self.db.set_setting(last_reply_key(chat_id), self.now().isoformat())

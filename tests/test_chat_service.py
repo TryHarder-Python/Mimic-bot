@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from mimicbot.budget import RequestBudget
-from mimicbot.chat_service import LAST_REPLY_KEY, ChatService
+from mimicbot.chat_service import ChatService, last_reply_key
 from mimicbot.config import Settings
 from mimicbot.models import ChatMessage
 from mimicbot.triggers import Trigger, TriggerPolicy, build_name_pattern
@@ -95,6 +95,13 @@ async def test_random_reply_starts_cooldown(db):
     assert [c[1:] for c in service.replies.calls] == [(1, Trigger.RANDOM), (3, Trigger.RANDOM)]
 
 
+async def test_cooldown_is_per_chat(db):  # owner testing in private must not mute the group
+    service = make_service(db, chance=1.0, now=lambda: datetime(2026, 11, 29, 12, 0, tzinfo=UTC))
+    await handle(service, msg("тест", user_id=OWNER), chat_id=OWNER, private=True)
+    await handle(service, msg("звичайний текст", message_id=2))
+    assert [c[0] for c in service.replies.calls] == [OWNER, GROUP]
+
+
 async def test_message_without_text_not_stored(service, db):
     await handle(service, msg(""))
     assert db.count_messages(GROUP) == 0 and service.replies.calls == []
@@ -117,7 +124,7 @@ async def test_status(service, db):
 async def test_empty_answer_sends_nothing(db):
     service = make_service(db, parts=[])
     await handle(service, msg("остап"))
-    assert service.sender.sent == [] and db.get_setting(LAST_REPLY_KEY) is None
+    assert service.sender.sent == [] and db.get_setting(last_reply_key(GROUP)) is None
 
 
 async def test_send_failing_halfway_keeps_what_was_sent(db, caplog):
@@ -132,5 +139,5 @@ async def test_send_failing_halfway_keeps_what_was_sent(db, caplog):
     service.sender.send = flaky_send
     await handle(service, msg("остап"))  # the coordinator logs the error, nothing raises
     assert service.sender.sent == [(GROUP, "а", 1)]
-    assert db.count_messages(GROUP) == 2 and db.get_setting(LAST_REPLY_KEY) is not None
+    assert db.count_messages(GROUP) == 2 and db.get_setting(last_reply_key(GROUP)) is not None
     assert "reply job for message 1 failed" in caplog.text

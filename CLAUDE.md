@@ -41,7 +41,7 @@ Conventions:
 - Handlers are thin: aiogram `Message` → `ChatMessage.from_aiogram` → `ChatService`. Business logic and DB access live in `chat_service.py`, which has no aiogram code (sending goes through its `Sender` protocol; only `models.py` imports aiogram's `ContentType` for `from_aiogram`).
 - Handler and filter dependencies come from `Dispatcher(settings=..., chat_service=...)` workflow data in `bot/app.py`, injected by parameter name.
 - Non-text content is a `Media` enum member (`models.py`); each adapter (export parser, aiogram) maps its own names to it.
-- Runtime config comes from `Settings` only (no DB overrides). The `settings` table holds state: `enabled`, `last_bot_reply_at`, `budget:<day>`, `persona_profile`.
+- Runtime config comes from `Settings` only (no DB overrides). The `settings` table holds state: `enabled` (global kill switch), `last_bot_reply_at:<chat_id>` (cooldown, per chat), `budget:<day>`, `persona_profile`.
 - The bot's own past messages are shown to the model as "Ostap"; Ostap's export lines ("S") are relabelled "Ostap" in corpus/samples too.
 - Hand-editable `data/profile.md` overrides the DB profile; `data/facts.md` is read on every reply.
 
