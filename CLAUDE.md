@@ -8,39 +8,58 @@ The owner is writing this project **by hand to learn how to build LLM-powered Te
 
 ## Project
 
-MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: scaffold only. The design and the task-by-task plan are the source of truth:
+MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: all 10 plan tasks implemented (2026-11-27), 95 tests green; the manual end-to-end run in the real group (plan Task 10 Step 9) is still pending. Source of truth for intent:
 
 - Spec: `docs/superpowers/specs/2026-11-12-mimicbot-design.md`
 - Plan (10 tasks, interfaces + tests per task): `docs/superpowers/plans/2026-11-18-mimicbot.md`
+- Setup/usage for humans: `README.md`; every env var with comments: `.env.example`
 
 ## Commands
 
-uv-managed, Python 3.14 (`.python-version`).
+uv-managed, Python 3.14 (`.python-version`). Only branch is `main`; no git remote configured.
 
 ```bash
-uv sync                                   # install deps
-uv run mimicbot                            # run the bot (entry: mimicbot:main)
-uv run pytest                             # all tests (pytest config per plan Task 1)
+uv sync                                   # install deps (incl. dev group: pytest, pytest-asyncio)
+uv run pytest                             # all tests (testpaths=tests, asyncio_mode=auto)
 uv run pytest tests/test_triggers.py::test_name_forms -v   # single test
-uv run mimicbot-prepare --export result.json               # planned: one-time offline prep (host only)
-docker compose up -d --build              # planned: run bot in Docker with ./data volume
+uv run mimicbot                            # run the bot locally (entry: mimicbot:main → bot/app.run)
+uv run mimicbot-prepare --export result.json               # offline prep, host only; safe to re-run
+#   --skip-profile --skip-notes  (no LLM calls)  --force  (regenerate)  --extra-export F  --seed N
+docker compose up -d --build && docker compose logs -f bot   # bot in Docker, ./data mounted at /app/data
 ```
 
-## Architecture (planned)
+## Architecture
 
-Two entry points share one package `src/mimicbot/`:
+Package `src/mimicbot/`, two entry points:
 
-- **`mimicbot-prepare` (offline, runs on host):** streams the Telegram export once and fills one SQLite DB: Ostap's example corpus (each Ostap message + the message he replied to) with local embeddings, an LLM-written Ostap profile, per-person notes for ~80 key members keyed by Telegram `user_id`, and seed recent history. Resumable/idempotent; throttled for the free LLM tier.
-- **`mimicbot` (bot, runs in Docker):** stores every group message, decides whether to reply (reply-to-bot > @mention > name match > 1% random with 10-min cooldown), checks a daily request budget (random replies stop at 70%), assembles a prompt (profile + guardrails + facts file + people notes + top-k similar Ostap examples + last ~60 messages), calls the LLM, sends ≤3 short Ukrainian messages as a Telegram reply. One reply in flight at a time; errors/429 → silent.
+- **`mimicbot-prepare`** (`prepare/cli.py`, runs on host): streams the export (several ijson passes, ~6 s each) → `prepare/corpus.py` (Ostap message + replied-to or 3 previous messages as context), embeddings, `prepare/generate.py` (profile, people notes; throttled by `PREPARE_RPM`, skips existing, stops after 5 consecutive LLM failures), seeds last 200 messages, copies `data_templates/facts.md`.
+- **`mimicbot`** (`bot/`): `handlers.py` stores each message → `triggers.py` (reply-to-bot > @mention > name > random+cooldown) → `budget.py` → `reply_service.py` (`ReplyService.generate` builds prompt via `prompt.py`/`persona.py`, `ReplyCoordinator` = one reply in flight, latest direct trigger pending, random dropped) → `bot/delivery.py` (typing delay, ≤3 messages, first as reply).
+- Shared: `config.py` (`Settings`), `models.py` (`ChatMessage`, `CorpusEntry`), `content.py` (placeholders, `format_line`), `export_parser.py`, `db.py` (all SQLite, one locked connection), `embeddings.py` + `retriever.py`, `llm.py`.
 
-Key cross-cutting choices:
-- LLM via the `openai` SDK against an OpenAI-compatible endpoint (default Gemini free tier). Switching provider = `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` only; keep provider specifics inside `llm.py`.
-- Embeddings are local (fastembed, `paraphrase-multilingual-mpnet-base-v2`); onnxruntime needs macOS 14+ on the host.
-- Hand-editable files in `data/`: `profile.md` overrides the DB profile; `facts.md` holds true facts/topics to dodge and is read on every reply.
+Conventions:
+- `llm.py` is the only provider-aware module; switching provider = `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` (+ optional `LLM_REASONING_EFFORT`). Any LLM error/429/empty output → `[]` → bot stays silent.
+- Handler dependencies come from `Dispatcher(...)` workflow data in `bot/app.py`, injected by parameter name (`db`, `settings`, `policy`, `service`, `coordinator`, `budget`, `me`).
+- The bot's own past messages are shown to the model as "Ostap"; Ostap's export lines ("S") are relabelled "Ostap" in corpus/samples too.
+- Hand-editable `data/profile.md` overrides the DB profile; `data/facts.md` is read on every reply.
+
+## Testing
+
+- Tests live in repo-root `tests/` (a package): `conftest.py` has the `db` fixture; shared doubles in `tests/fakes.py` (`FakeEmbedder`, `FakeLLM`, `FakeRetriever`, `FakeBot`), imported as `from tests.fakes import ...`; fixture export `tests/fixtures/mini_export.json` (invented text).
+- Build settings in tests with `Settings(_env_file=None, ...)` — the default reads the real repo-root `.env`.
+- Handlers are plain async functions: tests call `handlers.on_message(message, **deps)` with real aiogram `Message` objects and `FakeBot`.
+- `prepare/cli.py` imports `FastEmbedder`/`LLMClient` as module names so tests can monkeypatch `cli.FastEmbedder` / `cli.LLMClient`.
+
+## Gotchas
+
+- `Settings`: `extra="ignore"`, empty env values = unset; `TELEGRAM_BOT_TOKEN` is accepted for `BOT_TOKEN` (owner's `.env` uses it); `require_bot()` raises `ConfigError` → `main()` exits with a one-line message.
+- openai SDK 3.x depends on `httpx2`, not `httpx` (e.g. `openai.APIConnectionError(request=httpx2.Request(...))`).
+- Gemini (checked 2026-11-27): docs moved to `aistudio.google.com/docs/…`; `gemini-2.5-flash` is deprecated (re-routed from 2026-12-01), default is `gemini-3.8-flash`; Gemini 3 always "thinks" and thinking counts toward `max_tokens` (default 4096); free-tier RPD only visible in AI Studio.
+- `Bot` is created without `parse_mode` (LLM text may contain `<`). Live messages with `sender_chat` (anonymous admins, channel posts) use the chat as sender, since `from_user` is a placeholder there.
+- Embedding model (~1 GB) is cached in `data/models`, shared with the container through the volume; onnxruntime needs macOS 14+ on the host.
 - Telegram privacy mode must be disabled in BotFather or the bot won't see group messages.
 
 ## Data gotchas
 
-- `result.json` (Telegram Desktop export, private) and `data/` are git-ignored and must never be committed or copied into the Docker image. It was once accidentally staged by the IDE — check `git status` before committing.
+- `result.json` (Telegram Desktop export, private) and `data/` are git-ignored and excluded by `.dockerignore`; never commit them or copy them into the image. It was once accidentally staged by the IDE — check `git status` before committing.
 - **Ostap is `user1000001`** (display name "S"). `user1000002` "Ostap 2" is a different person; name mentions in replies to him must not trigger the bot.
-- Export quirks: `text` is a string or a list of strings/entity dicts; media/sticker messages may have no `text` key; `from_id` can be `channel…`; non-`"message"` types are service events; use `date_unixtime`; no usernames in the export. Live Bot API group id = `-100` + export `id` → `-1001234567890`.
+- Export quirks: `text` is a string or a list of strings/entity dicts; media/sticker messages may have no `text` key; documents have `file` but no `media_type`; `from_id` can be `channel…`; non-`"message"` types are service events; use `date_unixtime`; no usernames in the export. Live Bot API group id = `-100` + export `id` → `-1001234567890`.
