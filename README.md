@@ -100,7 +100,7 @@ The chance of unprompted replies is `RANDOM_REPLY_CHANCE` in `.env` (restart to 
 
 ### When it stays silent
 
-On purpose: the daily budget is used up (random replies stop at 70%), the LLM failed or hit
+On purpose: the daily budget is used up (random replies stop at `RANDOM_REPLY_BUDGET`, 140 by default), the LLM failed or hit
 a rate limit (429), the model returned nothing, or the bot is switched off. It never posts
 errors in the group — check `docker compose logs bot`.
 

@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     # Behaviour
     random_reply_chance: float = Field(0.01, ge=0, le=1)  # probability, not percent
     daily_request_budget: int = 200
+    random_reply_budget: int = 140  # LLM requests/day random replies may use; direct triggers may use the rest
     cooldown_minutes: int = 10
     context_messages: int = 60
     examples_k: int = 8

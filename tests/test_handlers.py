@@ -131,7 +131,7 @@ async def test_real_chat_service_answers_through_telegram(db):
     policy = TriggerPolicy(bot_user_id=bot.id, bot_username="mimic_test_bot", namesake_id=1000002,
                            name_pattern=build_name_pattern(["остап"]), random_chance=0.0,
                            cooldown=timedelta(minutes=10))
-    service = ChatService(db, SETTINGS, policy, FakeReplyService(["йо"]), RequestBudget(db, 200),
+    service = ChatService(db, SETTINGS, policy, FakeReplyService(["йо"]), RequestBudget(db, 200, 140),
                           TelegramSender(bot, sleep=no_sleep))
     await feed(message("остап, ти тут?"), service, bot)
     assert [m["text"] for m in bot.sent] == ["йо"] and bot.sent[0]["reply_parameters"].message_id == 10

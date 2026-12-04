@@ -25,7 +25,7 @@ def msg(mid, user_id=1, text="hi", reply_to=None, is_bot=False):
 def make_service(db, tmp_path):
     def make(llm, retriever=None, limit=10, bot_user_id=None):
         settings = Settings(_env_file=None, data_dir=tmp_path, daily_request_budget=limit)
-        budget = RequestBudget(db, daily_limit=limit)
+        budget = RequestBudget(db, daily_limit=limit, random_limit=limit)
         service = ReplyService(db, retriever or FakeRetriever(), llm, budget, settings,
                                today=lambda: TODAY, bot_user_id=bot_user_id)
         return service, budget

@@ -21,7 +21,7 @@ def make_service(db, chance=0.0, parts=("йо",), now=None):
                            name_pattern=build_name_pattern(["остап"]), random_chance=chance,
                            cooldown=timedelta(minutes=10))
     extra = {"now": now} if now else {}
-    return ChatService(db, settings, policy, FakeReplyService(parts), RequestBudget(db, 200),
+    return ChatService(db, settings, policy, FakeReplyService(parts), RequestBudget(db, 200, 140),
                        FakeSender(BOT_ID), **extra)
 
 

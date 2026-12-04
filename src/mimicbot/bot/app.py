@@ -36,7 +36,7 @@ async def run() -> None:
         temperature=settings.llm_temperature,
         reasoning_effort=settings.llm_reasoning_effort,
     )
-    budget = RequestBudget(db, settings.daily_request_budget)
+    budget = RequestBudget(db, settings.daily_request_budget, settings.random_reply_budget)
 
     # No default parse_mode: model output is plain text and may contain "<" or "*".
     bot = Bot(token=settings.bot_token.get_secret_value())
