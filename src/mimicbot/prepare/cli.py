@@ -10,11 +10,11 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from mimicbot.config import Settings
-from mimicbot.db import Database
-from mimicbot.embeddings import FastEmbedder
-from mimicbot.export_parser import iter_export, read_export_chat_id
-from mimicbot.llm import LLMClient, LLMError
-from mimicbot.models import ChatMessage
+from mimicbot.db.database import Database
+from mimicbot.llm.embeddings import FastEmbedder
+from mimicbot.prepare.export_parser import iter_export, read_export_chat_id
+from mimicbot.llm.client import LLMClient, LLMError
+from mimicbot.dto import ChatMessage
 from mimicbot.prepare.corpus import build_persona_corpus
 from mimicbot.prepare.generate import generate_notes, generate_profile
 from mimicbot.prepare.people import collect_samples, collect_stats, select_people

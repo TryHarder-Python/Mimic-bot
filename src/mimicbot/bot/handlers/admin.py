@@ -10,7 +10,8 @@ from aiogram.filters import Command
 from aiogram.types import Message
 
 from mimicbot.bot.filters import IsAdmin
-from mimicbot.chat_service import BotStatus, ChatService
+from mimicbot.dto import BotStatus
+from mimicbot.services.chat_service import ChatService
 
 router = Router(name="admin")
 

@@ -1,6 +1,6 @@
 import pytest
 
-from mimicbot.db import Database
+from mimicbot.db.database import Database
 
 
 @pytest.fixture

@@ -114,7 +114,7 @@ class FakeSender:
     async def send(self, chat_id: int, text: str, reply_to: int | None):
         from datetime import UTC, datetime
 
-        from mimicbot.models import ChatMessage
+        from mimicbot.dto import ChatMessage
 
         self.sent.append((chat_id, text, reply_to))
         return ChatMessage(message_id=1000 + len(self.sent), user_id=self.bot_id, name="MimicBot",

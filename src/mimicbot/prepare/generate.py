@@ -2,8 +2,8 @@ import asyncio
 import logging
 from collections.abc import Sequence
 
-from mimicbot.db import Database
-from mimicbot.llm import LLMClient, LLMError
+from mimicbot.db.database import Database
+from mimicbot.llm.client import LLMClient, LLMError
 
 log = logging.getLogger(__name__)
 

@@ -5,7 +5,7 @@ from aiogram import Bot
 from aiogram.enums import ChatAction
 from aiogram.types import ReplyParameters
 
-from mimicbot.models import ChatMessage
+from mimicbot.dto import ChatMessage
 
 
 def typing_delay(text: str) -> float:

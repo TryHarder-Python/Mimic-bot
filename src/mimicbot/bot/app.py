@@ -6,15 +6,15 @@ from aiogram import Bot, Dispatcher
 
 from mimicbot.bot.delivery import TelegramSender
 from mimicbot.bot.handlers import router
-from mimicbot.budget import RequestBudget
-from mimicbot.chat_service import ChatService
+from mimicbot.services.budget import RequestBudget
+from mimicbot.services.chat_service import ChatService
 from mimicbot.config import Settings
-from mimicbot.db import Database
-from mimicbot.embeddings import FastEmbedder
-from mimicbot.llm import LLMClient
-from mimicbot.reply_service import ReplyService
-from mimicbot.retriever import Retriever
-from mimicbot.triggers import TriggerPolicy, build_name_pattern
+from mimicbot.db.database import Database
+from mimicbot.llm.embeddings import FastEmbedder
+from mimicbot.llm.client import LLMClient
+from mimicbot.services.reply_service import ReplyService
+from mimicbot.services.retriever import Retriever
+from mimicbot.services.triggers import TriggerPolicy, build_name_pattern
 
 log = logging.getLogger(__name__)
 

@@ -5,8 +5,8 @@ from aiogram import Router
 from aiogram.enums import ChatType
 from aiogram.types import Message
 
-from mimicbot.chat_service import ChatService
-from mimicbot.models import ChatMessage
+from mimicbot.services.chat_service import ChatService
+from mimicbot.dto import ChatMessage
 
 router = Router(name="chat")
 
