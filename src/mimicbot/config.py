@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     # Storage / offline prep
     data_dir: Path = Path("data")
     db_path: Path = Path("data/mimicbot.db")
+    database_url: str = "sqlite+aiosqlite:///data/mimicbot.db"  # SQLAlchemy URL; Postgres later: postgresql+asyncpg://…
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
     prepare_rpm: int = 5
 
