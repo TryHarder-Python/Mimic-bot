@@ -1,17 +1,21 @@
 import asyncio
 import logging
 from datetime import timedelta
+from functools import partial
 
 from aiogram import Bot, Dispatcher
 
 from mimicbot.bot.delivery import TelegramSender
 from mimicbot.bot.handlers import router
+from mimicbot.config import Settings
+from mimicbot.db.engine import build_engine, build_session_factory
+from mimicbot.db.migrate import upgrade_to_head
+from mimicbot.db.unit_of_work import UnitOfWorkFactory
+from mimicbot.db.unit_of_work.sqlalchemy import SqlAlchemyUnitOfWork
+from mimicbot.llm.client import LLMClient
+from mimicbot.llm.embeddings import FastEmbedder
 from mimicbot.services.budget import RequestBudget
 from mimicbot.services.chat_service import ChatService
-from mimicbot.config import Settings
-from mimicbot.db.database import Database
-from mimicbot.llm.embeddings import FastEmbedder
-from mimicbot.llm.client import LLMClient
 from mimicbot.services.reply_service import ReplyService
 from mimicbot.services.retriever import Retriever
 from mimicbot.services.triggers import TriggerPolicy, build_name_pattern
@@ -23,11 +27,20 @@ async def run() -> None:
     settings = Settings()
     settings.require_bot()
 
-    db = Database(settings.db_path)
+    engine = build_engine(settings.database_url)
+    try:
+        await upgrade_to_head(engine)  # creates the database on the first run
+        uow = partial(SqlAlchemyUnitOfWork, build_session_factory(engine))
+        await _run_bot(settings, uow)
+    finally:
+        await engine.dispose()
+
+
+async def _run_bot(settings: Settings, uow: UnitOfWorkFactory) -> None:
     log.info("loading embedding model %s …", settings.embedding_model)
     embedder = await asyncio.to_thread(FastEmbedder, settings.embedding_model, settings.data_dir / "models")
-    retriever = Retriever(db, embedder)
-    await asyncio.to_thread(retriever.reload)
+    retriever = Retriever(uow, embedder)
+    corpus_size = await retriever.reload()
     llm = LLMClient(
         settings.llm_base_url,
         settings.llm_api_key.get_secret_value(),
@@ -36,7 +49,7 @@ async def run() -> None:
         temperature=settings.llm_temperature,
         reasoning_effort=settings.llm_reasoning_effort,
     )
-    budget = RequestBudget(db, settings.daily_request_budget, settings.random_reply_budget)
+    budget = RequestBudget(uow, settings.daily_request_budget, settings.random_reply_budget)
 
     # No default parse_mode: model output is plain text and may contain "<" or "*".
     bot = Bot(token=settings.bot_token.get_secret_value())
@@ -50,16 +63,17 @@ async def run() -> None:
             random_chance=settings.random_reply_chance,
             cooldown=timedelta(minutes=settings.cooldown_minutes),
         )
-        replies = ReplyService(db, retriever, llm, budget, settings, bot_user_id=me.id)
-        chat_service = ChatService(db, settings, policy, replies, budget, TelegramSender(bot))
+        replies = ReplyService(uow, retriever, llm, budget, settings, bot_user_id=me.id)
+        chat_service = ChatService(uow, settings, policy, replies, budget, TelegramSender(bot))
         dp = Dispatcher(settings=settings, chat_service=chat_service)  # workflow data, see handlers
         dp.include_router(router)
+        async with uow() as u:
+            stored = await u.messages.count(settings.group_chat_id)
         log.info(
             "@%s started: group %s, owner %s, model %s, %d corpus examples, %d stored messages",
             me.username, settings.group_chat_id, settings.owner_user_id, settings.llm_model,
-            len(db.corpus_with_vectors()[0]), db.count_messages(settings.group_chat_id),
+            corpus_size, stored,
         )
         await dp.start_polling(bot, allowed_updates=["message"])
     finally:
         await bot.session.close()
-        db.close()

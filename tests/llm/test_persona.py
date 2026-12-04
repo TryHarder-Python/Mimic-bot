@@ -10,18 +10,17 @@ def test_load_facts_missing(tmp_path):
     assert load_facts(tmp_path) == ""
 
 
-def test_load_profile_file_overrides_db(tmp_path, db):
-    db.set_setting("persona_profile", "db")
+def test_load_profile_file_overrides_stored(tmp_path):
     (tmp_path / "profile.md").write_text("file", encoding="utf-8")
-    assert load_profile(db, tmp_path) == "file"
+    assert load_profile("db", tmp_path) == "file"
     (tmp_path / "profile.md").write_text("  \n", encoding="utf-8")
-    assert load_profile(db, tmp_path) == "db"
+    assert load_profile("db", tmp_path) == "db"
     (tmp_path / "profile.md").unlink()
-    assert load_profile(db, tmp_path) == "db"
+    assert load_profile("db", tmp_path) == "db"
 
 
-def test_load_profile_nothing(tmp_path, db):
-    assert load_profile(db, tmp_path) == ""
+def test_load_profile_nothing(tmp_path):
+    assert load_profile(None, tmp_path) == ""
 
 
 def test_guardrails_cover_spec_rules():

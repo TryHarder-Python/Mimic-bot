@@ -7,22 +7,15 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Protocol
 
-from mimicbot.services.budget import RequestBudget
 from mimicbot.config import Settings
-from mimicbot.db.database import Database
+from mimicbot.db.unit_of_work import UnitOfWorkFactory
 from mimicbot.dto import BotStatus, ChatMessage
+from mimicbot.services.budget import RequestBudget
 from mimicbot.services.reply_coordinator import ReplyCoordinator
 from mimicbot.services.reply_service import ReplyService
 from mimicbot.services.triggers import Trigger, TriggerInput, TriggerPolicy
 
 log = logging.getLogger(__name__)
-
-ENABLED_KEY = "enabled"  # "0" after /mimic_off; missing or "1" = on
-
-
-def last_reply_key(chat_id: int) -> str:
-    """Settings key with the ISO time of the bot's last message in this chat (random-reply cooldown)."""
-    return f"last_bot_reply_at:{chat_id}"
 
 
 class Sender(Protocol):
@@ -34,7 +27,7 @@ class Sender(Protocol):
 class ChatService:
     def __init__(
         self,
-        db: Database,
+        uow: UnitOfWorkFactory,
         settings: Settings,
         policy: TriggerPolicy,
         replies: ReplyService,
@@ -42,7 +35,7 @@ class ChatService:
         sender: Sender,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        self.db = db
+        self.uow = uow
         self.settings = settings
         self.policy = policy
         self.replies = replies
@@ -58,59 +51,62 @@ class ChatService:
         author of the message `msg` replies to; `private` means the owner's private chat."""
         if not msg.text:  # joins, pins and other service events
             return
-        self._remember(chat_id, msg)
-        if not self.is_enabled():
+        async with self.uow() as uow:
+            await uow.messages.add(chat_id, msg)
+            if msg.user_id is not None:
+                await uow.users.upsert(msg.user_id, msg.name, msg.username, msg.date)
+            await uow.commit()
+            enabled = await uow.state.is_enabled()
+            last_reply_at = await uow.state.last_reply_at(chat_id)
+        if not enabled:
             return
-        trigger = self._detect(chat_id, msg, reply_to_user_id, private)
+        trigger = self._detect(msg, reply_to_user_id, private, last_reply_at)
         if trigger is None:
             return
         log.info("trigger %s on message %s from %s", trigger, msg.message_id, msg.name)
         await self.coordinator.submit(msg, trigger, partial(self._reply, chat_id))
 
-    def is_enabled(self) -> bool:
-        return self.db.get_setting(ENABLED_KEY) != "0"
+    async def is_enabled(self) -> bool:
+        async with self.uow() as uow:
+            return await uow.state.is_enabled()
 
-    def set_enabled(self, enabled: bool) -> None:
-        self.db.set_setting(ENABLED_KEY, "1" if enabled else "0")
+    async def set_enabled(self, enabled: bool) -> None:
+        async with self.uow() as uow:
+            await uow.state.set_enabled(enabled)
+            await uow.commit()
 
-    def status(self) -> BotStatus:
+    async def status(self) -> BotStatus:
+        async with self.uow() as uow:
+            enabled = await uow.state.is_enabled()
+            stored = await uow.messages.count(self.settings.group_chat_id)
         return BotStatus(
-            enabled=self.is_enabled(),
+            enabled=enabled,
             model=self.settings.llm_model,
             chance=self.settings.random_reply_chance,
-            used=self.budget.used(self.now().date()),
+            used=await self.budget.used(self.now().date()),
             limit=self.settings.daily_request_budget,
-            stored=self.db.count_messages(self.settings.group_chat_id),
+            stored=stored,
         )
-
-    def _remember(self, chat_id: int, msg: ChatMessage) -> None:
-        self.db.add_message(chat_id, msg)
-        if msg.user_id is not None:
-            self.db.upsert_user(msg.user_id, msg.name, msg.username, msg.date)
 
     def _detect(
         self,
-        chat_id: int,
         msg: ChatMessage,
         reply_to_user_id: int | None,
         private: bool,
+        last_reply_at: datetime | None,
     ) -> Trigger | None:
         if private:
             return Trigger.MENTION  # owner testing: always answer
         inp = TriggerInput(text=msg.text, reply_to_user_id=reply_to_user_id, from_bot=msg.is_bot)
-        return self.policy.detect(inp, self.now(), self._last_reply_at(chat_id))
-
-    def _last_reply_at(self, chat_id: int) -> datetime | None:
-        raw = self.db.get_setting(last_reply_key(chat_id))
-        try:
-            return datetime.fromisoformat(raw) if raw else None
-        except ValueError:
-            return None
+        return self.policy.detect(inp, self.now(), last_reply_at)
 
     async def _reply(self, chat_id: int, msg: ChatMessage, trigger: Trigger) -> None:
-        """Generate the answer and send it as separate messages, the first as a reply."""
+        """Generate the answer and send it as separate messages, the first as a reply. Nothing
+        is held open while generating or sending; each sent part is stored right after."""
         parts = await self.replies.generate(chat_id, msg, trigger)
         for index, part in enumerate(parts):
             sent = await self.sender.send(chat_id, part, reply_to=msg.message_id if index == 0 else None)
-            self.db.add_message(chat_id, sent)
-            self.db.set_setting(last_reply_key(chat_id), self.now().isoformat())
+            async with self.uow() as uow:
+                await uow.messages.add(chat_id, sent)
+                await uow.state.set_last_reply_at(chat_id, self.now())
+                await uow.commit()

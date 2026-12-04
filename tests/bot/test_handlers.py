@@ -35,10 +35,10 @@ class FakeChatService:
     async def handle_message(self, chat_id, msg, *, reply_to_user_id, private):
         self.handled.append((chat_id, msg.text, reply_to_user_id, private))
 
-    def set_enabled(self, enabled):
+    async def set_enabled(self, enabled):
         self.enabled.append(enabled)
 
-    def status(self):
+    async def status(self):
         return STATUS
 
 
@@ -122,7 +122,7 @@ async def test_admin_of_a_foreign_group_cannot_switch_off(chat_service):
     assert result is UNHANDLED and chat_service.enabled == []
 
 
-async def test_real_chat_service_answers_through_telegram(db):
+async def test_real_chat_service_answers_through_telegram(uow):
     """Wiring check with the real ChatService and TelegramSender (only LLM and Bot API faked)."""
     bot = FakeBot()
 
@@ -132,11 +132,12 @@ async def test_real_chat_service_answers_through_telegram(db):
     policy = TriggerPolicy(bot_user_id=bot.id, bot_username="mimic_test_bot", namesake_id=1000002,
                            name_pattern=build_name_pattern(["остап"]), random_chance=0.0,
                            cooldown=timedelta(minutes=10))
-    service = ChatService(db, SETTINGS, policy, FakeReplyService(["йо"]), RequestBudget(db, 200, 140),
+    service = ChatService(uow, SETTINGS, policy, FakeReplyService(["йо"]), RequestBudget(uow, 200, 140),
                           TelegramSender(bot, sleep=no_sleep))
     await feed(message("остап, ти тут?"), service, bot)
     assert [m["text"] for m in bot.sent] == ["йо"] and bot.sent[0]["reply_parameters"].message_id == 10
-    assert db.count_messages(GROUP_ID) == 2
+    async with uow() as u:
+        assert await u.messages.count(GROUP_ID) == 2
 
 
 def test_status_text():

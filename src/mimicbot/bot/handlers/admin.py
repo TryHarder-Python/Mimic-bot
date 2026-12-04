@@ -18,19 +18,19 @@ router = Router(name="admin")
 
 @router.message(Command("mimic_on"), IsAdmin())
 async def cmd_on(message: Message, chat_service: ChatService) -> None:
-    chat_service.set_enabled(True)
+    await chat_service.set_enabled(True)
     await message.reply("Остап знову на зв'язку ✅")
 
 
 @router.message(Command("mimic_off"), IsAdmin())
 async def cmd_off(message: Message, chat_service: ChatService) -> None:
-    chat_service.set_enabled(False)
+    await chat_service.set_enabled(False)
     await message.reply("Остап мовчить ⛔")
 
 
 @router.message(Command("mimic_status"), IsAdmin())
 async def cmd_status(message: Message, chat_service: ChatService) -> None:
-    await message.reply(status_text(chat_service.status()))
+    await message.reply(status_text(await chat_service.status()))
 
 
 @router.message(Command(re.compile(r"mimic_\w*", re.IGNORECASE), ignore_mention=True))

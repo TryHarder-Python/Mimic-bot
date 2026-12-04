@@ -1,17 +1,16 @@
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
-from mimicbot.services.budget import RequestBudget
 from mimicbot.config import Settings
-from mimicbot.llm.prompt import format_line
-from mimicbot.db.database import Database
-from mimicbot.llm.client import LLMClient, LLMError
+from mimicbot.db.unit_of_work import UnitOfWorkFactory
 from mimicbot.dto import ChatMessage, CorpusEntry
+from mimicbot.llm.client import LLMClient, LLMError
 from mimicbot.llm.persona import load_facts, load_profile
-from mimicbot.llm.prompt import build_messages, split_reply
+from mimicbot.llm.prompt import build_messages, format_line, split_reply
+from mimicbot.services.budget import RequestBudget
 from mimicbot.services.retriever import Retriever
 from mimicbot.services.triggers import Trigger
 
@@ -27,7 +26,7 @@ class ReplyService:
 
     def __init__(
         self,
-        db: Database,
+        uow: UnitOfWorkFactory,
         retriever: Retriever,
         llm: LLMClient,
         budget: RequestBudget,
@@ -35,7 +34,7 @@ class ReplyService:
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
         bot_user_id: int | None = None,
     ) -> None:
-        self.db = db
+        self.uow = uow
         self.retriever = retriever
         self.llm = llm
         self.budget = budget
@@ -45,17 +44,24 @@ class ReplyService:
 
     async def generate(self, chat_id: int, msg: ChatMessage, trigger: Trigger) -> list[str]:
         today = self.today()
-        if not self.budget.allow(trigger, today):
+        if not await self.budget.allow(trigger, today):
             log.info("daily budget used up for %s trigger, staying silent", trigger)
             return []
 
-        window = self.db.recent_messages(chat_id, self.settings.context_messages)
-        by_id = {m.message_id: m for m in window}
+        # Everything the prompt needs from the database, read in one Unit of Work that is
+        # closed before the slow part (retrieval, LLM call).
+        async with self.uow() as uow:
+            window = await uow.messages.recent(chat_id, self.settings.context_messages)
+            by_id = {m.message_id: m for m in window}
+            for message_id in _missing_reply_targets([*window, msg], by_id):
+                if (target := await uow.messages.get(chat_id, message_id)) is not None:
+                    by_id[message_id] = target
+            note_order, names = self._note_order(window, msg)
+            notes = await uow.notes.for_users(note_order)
+            stored_profile = await uow.state.profile()
 
         def lookup(message_id: int | None) -> ChatMessage | None:
-            if message_id is None:
-                return None
-            return by_id.get(message_id) or self.db.get_message(chat_id, message_id)
+            return by_id.get(message_id) if message_id is not None else None
 
         def line(m: ChatMessage) -> str:
             target = lookup(m.reply_to)
@@ -64,15 +70,15 @@ class ReplyService:
         history = [line(m) for m in window if m.message_id != msg.message_id]
         examples = await self._examples(self._query(msg, window, lookup))
         messages = build_messages(
-            profile=load_profile(self.db, self.settings.data_dir),
+            profile=load_profile(stored_profile, self.settings.data_dir),
             facts=load_facts(self.settings.data_dir),
-            notes=self._notes(window, msg),
+            notes=[(names[uid], notes[uid]) for uid in note_order if uid in notes][:MAX_NOTES],
             examples=examples,
             history=history,
             trigger_line=line(msg),
         )
 
-        self.budget.record(today)
+        await self.budget.record(today)
         try:
             text = await self.llm.complete(messages)
         except LLMError as exc:
@@ -88,8 +94,13 @@ class ReplyService:
             return replace(m, name=PERSONA_LABEL, username=None)
         return m
 
-    def _notes(self, window: Sequence[ChatMessage], msg: ChatMessage) -> list[tuple[str, str]]:
-        """Notes for people in the window: trigger sender first, then most recent first."""
+    def _note_order(
+        self,
+        window: Sequence[ChatMessage],
+        msg: ChatMessage,
+    ) -> tuple[list[int], dict[int, str]]:
+        """Whose notes to show: trigger sender first, then people in the window, most recent
+        first. Returns the user ids in that order and their display names."""
         order: list[int] = []
         names: dict[int, str] = {}
         if msg.user_id is not None:
@@ -102,8 +113,7 @@ class ReplyService:
                 order.append(m.user_id)
         if msg.user_id is not None:
             names.setdefault(msg.user_id, msg.name)
-        notes = self.db.notes_for(order)
-        return [(names[uid], notes[uid]) for uid in order if uid in notes][:MAX_NOTES]
+        return order, names
 
     @staticmethod
     def _query(
@@ -124,3 +134,8 @@ class ReplyService:
         except Exception:
             log.exception("example retrieval failed, replying without examples")
             return []
+
+
+def _missing_reply_targets(msgs: Iterable[ChatMessage], known: dict[int, ChatMessage]) -> set[int]:
+    """Ids of replied-to messages that are not in `known` (older than the context window)."""
+    return {m.reply_to for m in msgs if m.reply_to is not None and m.reply_to not in known}
