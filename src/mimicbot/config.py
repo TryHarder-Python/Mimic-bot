@@ -45,15 +45,14 @@ class Settings(BaseSettings):
     # Behaviour
     random_reply_chance: float = Field(0.01, ge=0, le=1)  # probability, not percent
     daily_request_budget: int = 200
-    random_reply_budget: int = 140  # LLM requests/day random replies may use; direct triggers may use the rest
+    random_reply_budget: int = 140  # requests/day random replies may use; direct triggers get the rest
     cooldown_minutes: int = 10
     context_messages: int = 60
     examples_k: int = 8
 
     # Storage / offline prep
     data_dir: Path = Path("data")
-    db_path: Path = Path("data/mimicbot.db")
-    database_url: str = "sqlite+aiosqlite:///data/mimicbot.db"  # SQLAlchemy URL; Postgres later: postgresql+asyncpg://…
+    database_url: str = "sqlite+aiosqlite:///data/mimicbot.db"  # SQLAlchemy URL, see .env.example
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
     prepare_rpm: int = 5
 

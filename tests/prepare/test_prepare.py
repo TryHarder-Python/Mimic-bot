@@ -1,11 +1,13 @@
+import asyncio
 from collections import Counter
 from pathlib import Path
 
-from mimicbot.db.database import Database
-from mimicbot.prepare.export_parser import iter_export
+from mimicbot.db.engine import build_engine, build_session_factory
+from mimicbot.db.unit_of_work.sqlalchemy import SqlAlchemyUnitOfWork
 from mimicbot.llm.client import LLMError
 from mimicbot.prepare import cli
 from mimicbot.prepare.corpus import build_persona_corpus
+from mimicbot.prepare.export_parser import iter_export
 from mimicbot.prepare.generate import generate_notes, generate_profile
 from mimicbot.prepare.people import PersonStats, collect_samples, collect_stats, select_people
 from tests.fakes import FakeEmbedder, FakeLLM
@@ -69,22 +71,55 @@ async def test_generate_profile_sends_all_texts():
     assert "та норм" in prompt and "ахах" in prompt
 
 
-async def test_generate_notes_resumes_and_survives_errors(db):  # Review Focus #5
-    db.set_note(1, "old")
+async def set_note(uow, user_id, note):
+    async with uow() as u:
+        await u.notes.set(user_id, note)
+        await u.commit()
+
+
+async def get_note(uow, user_id):
+    async with uow() as u:
+        return await u.notes.get(user_id)
+
+
+async def test_generate_notes_resumes_and_survives_errors(uow):  # Review Focus #5
+    await set_note(uow, 1, "old")
     llm = FakeLLM(side_effects=[LLMError("429"), "note for 3"])
-    n = await generate_notes(llm, db, [(1, ["A"], ["x"]), (2, ["B"], ["y"]), (3, ["C"], ["z"])], rpm=6000)
-    assert n == 1 and db.get_note(1) == "old" and db.get_note(2) is None and db.get_note(3) == "note for 3"
+    n = await generate_notes(llm, uow, [(1, ["A"], ["x"]), (2, ["B"], ["y"]), (3, ["C"], ["z"])], rpm=6000)
+    assert n == 1
+    assert [await get_note(uow, uid) for uid in (1, 2, 3)] == ["old", None, "note for 3"]
 
 
-async def test_generate_notes_force_overwrites(db):
-    db.set_note(1, "old")
-    assert await generate_notes(FakeLLM("new"), db, [(1, ["A"], ["x"])], rpm=6000, force=True) == 1
-    assert db.get_note(1) == "new"
+async def test_generate_notes_force_overwrites(uow):
+    await set_note(uow, 1, "old")
+    assert await generate_notes(FakeLLM("new"), uow, [(1, ["A"], ["x"])], rpm=6000, force=True) == 1
+    assert await get_note(uow, 1) == "new"
+
+
+def read_db(url, query):
+    """Run `query(uow)` against the database the CLI wrote (the test itself is sync)."""
+    async def run():
+        engine = build_engine(url)
+        try:
+            async with SqlAlchemyUnitOfWork(build_session_factory(engine)) as u:
+                return await query(u)
+        finally:
+            await engine.dispose()
+    return asyncio.run(run())
+
+
+async def _corpus_size(u):
+    return len((await u.corpus.with_vectors())[0])
+
+
+async def _summary(u):
+    return await _corpus_size(u), await u.state.profile(), await u.notes.get(1), await u.messages.count(-10042)
 
 
 def test_cli_end_to_end_with_fakes(tmp_path, monkeypatch):
+    url = f"sqlite+aiosqlite:///{tmp_path / 'mimicbot.db'}"
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("DB_PATH", str(tmp_path / "mimicbot.db"))
+    monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("PREPARE_RPM", "60000")
     monkeypatch.setattr(cli, "FastEmbedder", FakeEmbedder)
     llms = []
@@ -96,15 +131,12 @@ def test_cli_end_to_end_with_fakes(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "LLMClient", fake_llm)
 
     cli.main(["--export", str(FIXTURE)])
-    db = Database(tmp_path / "mimicbot.db")
-    assert len(db.corpus_with_vectors()[0]) == 3
+    corpus, profile, note, stored = read_db(url, _summary)
+    assert corpus == 3 and profile == "text" and note == "text" and stored > 0
     assert (tmp_path / "profile.md").exists() and (tmp_path / "facts.md").exists()
-    assert db.get_setting("persona_profile") == "text" and db.get_note(1) == "text"
-    assert db.count_messages(-10042) > 0
     first_run_calls = len(llms[0].calls)
     assert first_run_calls >= 2  # profile + at least one note
 
     cli.main(["--export", str(FIXTURE)])  # idempotent re-run
-    assert len(db.corpus_with_vectors()[0]) == 3
+    assert read_db(url, _corpus_size) == 3
     assert llms[1].calls == []  # profile and notes already exist → no LLM requests
-    db.close()

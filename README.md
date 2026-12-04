@@ -65,6 +65,7 @@ seed history (last 200 messages), facts template. Good to know:
 - Run it on a different day than the bot's busy days, or with another API key, so it doesn't
   eat the bot's daily quota.
 - Options: `--skip-profile`, `--skip-notes`, `--seed N` (history messages to load).
+- The first run also creates the database (`DATABASE_URL`, default `data/mimicbot.db`).
 
 ## 5. Review the persona files
 
@@ -137,11 +138,26 @@ embedded. Add `--force` to regenerate the profile from all of them. Restart the 
 
 ```bash
 uv run pytest                                          # all tests
-uv run pytest tests/test_triggers.py::test_name_forms -v
+uv run pytest tests/services/test_triggers.py::test_name_forms -v
 ```
 
-Layout: `src/mimicbot/` — `config.py` (settings), `models.py` (`ChatMessage`, `Media`),
-`export_parser.py`, `db.py`, `triggers.py`, `budget.py`, `embeddings.py` + `retriever.py`,
-`llm.py` (the only provider-aware module), `persona.py` + `prompt.py`, `reply_service.py`
-(prompt + LLM), `chat_service.py` (what the bot does with messages and commands),
-`prepare/` (offline CLI), `bot/` (aiogram: `handlers/`, `filters.py`, `delivery.py`, `app.py`).
+Layout of `src/mimicbot/` (tests in `tests/` mirror it):
+
+- `config.py` — settings from `.env`.
+- `dto/` — plain data passed between layers: `ChatMessage`, `CorpusEntry`, `Media`, `BotStatus`.
+- `db/` — storage: `models/` (SQLAlchemy ORM, one file per table), `repositories/` (an
+  interface per table in `interfaces/`, its SQLAlchemy implementation in `sqlalchemy/`, shared
+  logic in `sqlalchemy/mixins.py`), `unit_of_work/` (one transaction over all repositories),
+  `migrations/` (Alembic), `engine.py`, `migrate.py`.
+- `services/` — what the bot does: `chat_service.py` (messages and commands), `reply_service.py`
+  (prompt + LLM), `reply_coordinator.py`, `triggers.py`, `budget.py`, `retriever.py`.
+- `llm/` — `client.py` (the only provider-aware module), `prompt.py`, `persona.py`, `embeddings.py`.
+- `bot/` — aiogram: `handlers/`, `filters.py`, `delivery.py`, `app.py`.
+- `prepare/` — the offline CLI and the Telegram export parser.
+
+### Database migrations
+
+Tables come only from Alembic migrations in `src/mimicbot/db/migrations/`; `mimicbot` and
+`mimicbot-prepare` apply them automatically on start. To change the schema: edit or add a model in
+`src/mimicbot/db/models/`, run `uv run alembic revision --autogenerate -m "what changed"`, review
+the generated file in `migrations/versions/`, commit it.

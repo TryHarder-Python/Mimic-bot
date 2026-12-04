@@ -7,15 +7,19 @@ import logging
 import shutil
 from collections import deque
 from collections.abc import Iterable, Iterator
+from functools import partial
 from pathlib import Path
 
 from mimicbot.config import Settings
-from mimicbot.db.database import Database
-from mimicbot.llm.embeddings import FastEmbedder
-from mimicbot.prepare.export_parser import iter_export, read_export_chat_id
-from mimicbot.llm.client import LLMClient, LLMError
+from mimicbot.db.engine import build_engine, build_session_factory
+from mimicbot.db.migrate import upgrade_to_head
+from mimicbot.db.unit_of_work import UnitOfWorkFactory
+from mimicbot.db.unit_of_work.sqlalchemy import SqlAlchemyUnitOfWork
 from mimicbot.dto import ChatMessage
+from mimicbot.llm.client import LLMClient, LLMError
+from mimicbot.llm.embeddings import FastEmbedder
 from mimicbot.prepare.corpus import build_persona_corpus
+from mimicbot.prepare.export_parser import iter_export, read_export_chat_id
 from mimicbot.prepare.generate import generate_notes, generate_profile
 from mimicbot.prepare.people import collect_samples, collect_stats, select_people
 
@@ -51,7 +55,22 @@ async def _run(args: argparse.Namespace) -> None:
     settings = Settings()
     data_dir = Path(settings.data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
-    db = Database(settings.db_path)
+    engine = build_engine(settings.database_url)
+    try:
+        await upgrade_to_head(engine)  # creates the database on the first run
+        uow = partial(SqlAlchemyUnitOfWork, build_session_factory(engine))
+        await _prepare(args, settings, data_dir, uow)
+    finally:
+        await engine.dispose()
+
+
+async def _prepare(
+    args: argparse.Namespace,
+    settings: Settings,
+    data_dir: Path,
+    uow: UnitOfWorkFactory,
+) -> None:
+    """Every step commits on its own, so an interrupted run keeps the finished steps."""
     persona_id = settings.persona_user_id
     llm = LLMClient(
         settings.llm_base_url,
@@ -61,72 +80,88 @@ async def _run(args: argparse.Namespace) -> None:
         temperature=PREPARE_TEMPERATURE,
         reasoning_effort=settings.llm_reasoning_effort,
     )
-    try:
-        # 1. Ostap corpus from the main export (+ remember the tail for seeding history)
-        print(f"[1/7] Reading {args.export} …")
-        tail: deque[ChatMessage] = deque(maxlen=max(args.seed, 0))
-        entries = build_persona_corpus(_tap(iter_export(args.export), tail), persona_id, "export")
-        added = db.add_corpus_entries(entries)
-        print(f"      {len(entries)} Ostap messages, {added} new in the corpus")
 
-        # 2. Extra Ostap messages from another export
-        if args.extra_export:
-            source = args.extra_export.stem
-            print(f"[2/7] Reading {args.extra_export} as source '{source}' …")
-            extra = build_persona_corpus(iter_export(args.extra_export), persona_id, source)
-            print(f"      {len(extra)} Ostap messages, {db.add_corpus_entries(extra)} new")
-        else:
-            print("[2/7] No --extra-export, skipping")
+    # 1. Ostap corpus from the main export (+ remember the tail for seeding history)
+    print(f"[1/7] Reading {args.export} …")
+    tail: deque[ChatMessage] = deque(maxlen=max(args.seed, 0))
+    entries = build_persona_corpus(_tap(iter_export(args.export), tail), persona_id, "export")
+    async with uow() as u:
+        added = await u.corpus.add_entries(entries)
+        await u.commit()
+    print(f"      {len(entries)} Ostap messages, {added} new in the corpus")
 
-        # 3. Embeddings for entries that don't have one yet
-        pending = db.corpus_without_vectors()
-        print(f"[3/7] Embedding {len(pending)} corpus entries …")
-        if pending:
-            embedder = FastEmbedder(settings.embedding_model, data_dir / "models")
-            for start in range(0, len(pending), EMBED_BATCH):
-                batch = pending[start:start + EMBED_BATCH]
-                vectors = embedder.embed([e.context or e.reply for e in batch])
-                db.set_corpus_vectors([(e.source, e.msg_id) for e in batch], vectors)
-                print(f"      {min(start + EMBED_BATCH, len(pending))}/{len(pending)}")
+    # 2. Extra Ostap messages from another export
+    if args.extra_export:
+        source = args.extra_export.stem
+        print(f"[2/7] Reading {args.extra_export} as source '{source}' …")
+        extra = build_persona_corpus(iter_export(args.extra_export), persona_id, source)
+        async with uow() as u:
+            added = await u.corpus.add_entries(extra)
+            await u.commit()
+        print(f"      {len(extra)} Ostap messages, {added} new")
+    else:
+        print("[2/7] No --extra-export, skipping")
 
-        # 4. Profile
-        profile_called = await _profile(args, db, llm, data_dir)
+    # 3. Embeddings for entries that don't have one yet (computed with no transaction open)
+    async with uow() as u:
+        pending = await u.corpus.without_vectors()
+    print(f"[3/7] Embedding {len(pending)} corpus entries …")
+    if pending:
+        embedder = FastEmbedder(settings.embedding_model, data_dir / "models")
+        for start in range(0, len(pending), EMBED_BATCH):
+            batch = pending[start:start + EMBED_BATCH]
+            vectors = embedder.embed([e.context or e.reply for e in batch])
+            async with uow() as u:
+                await u.corpus.set_vectors([(e.source, e.msg_id) for e in batch], vectors)
+                await u.commit()
+            print(f"      {min(start + EMBED_BATCH, len(pending))}/{len(pending)}")
 
-        # 5. People notes
-        if args.skip_notes:
-            print("[5/7] Skipping people notes (--skip-notes)")
-        else:
-            if profile_called:
-                await asyncio.sleep(60 / settings.prepare_rpm)
-            await _notes(args, db, llm, settings)
+    # 4. Profile
+    profile_called = await _profile(args, uow, llm, data_dir)
 
-        # 6. Seed recent history so the bot has context on first start
-        chat_id = read_export_chat_id(args.export)
-        db.add_messages(chat_id, tail)
-        print(f"[6/7] Seeded {len(tail)} recent messages into chat {chat_id}")
+    # 5. People notes
+    if args.skip_notes:
+        print("[5/7] Skipping people notes (--skip-notes)")
+    else:
+        if profile_called:
+            await asyncio.sleep(60 / settings.prepare_rpm)
+        await _notes(args, uow, llm, settings)
 
-        # 7. Facts template for the owner to fill in
-        facts = data_dir / "facts.md"
-        if not facts.exists() and FACTS_TEMPLATE.exists():
-            shutil.copyfile(FACTS_TEMPLATE, facts)
-            print(f"[7/7] Created {facts} — fill in true facts about Ostap")
-        else:
-            print(f"[7/7] {facts} already exists, kept")
-        print("Done.")
-    finally:
-        db.close()
+    # 6. Seed recent history so the bot has context on first start
+    chat_id = read_export_chat_id(args.export)
+    async with uow() as u:
+        await u.messages.add_many(chat_id, tail)
+        await u.commit()
+    print(f"[6/7] Seeded {len(tail)} recent messages into chat {chat_id}")
+
+    # 7. Facts template for the owner to fill in
+    facts = data_dir / "facts.md"
+    if not facts.exists() and FACTS_TEMPLATE.exists():
+        shutil.copyfile(FACTS_TEMPLATE, facts)
+        print(f"[7/7] Created {facts} — fill in true facts about Ostap")
+    else:
+        print(f"[7/7] {facts} already exists, kept")
+    print("Done.")
 
 
-async def _profile(args: argparse.Namespace, db: Database, llm: LLMClient, data_dir: Path) -> bool:
+async def _profile(
+    args: argparse.Namespace,
+    uow: UnitOfWorkFactory,
+    llm: LLMClient,
+    data_dir: Path,
+) -> bool:
     """Returns True when an LLM request was made."""
     if args.skip_profile:
         print("[4/7] Skipping profile (--skip-profile)")
         return False
-    if db.get_setting("persona_profile") and not args.force:
+    async with uow() as u:
+        stored = await u.state.profile()
+        with_vectors, _ = await u.corpus.with_vectors()
+        without_vectors = await u.corpus.without_vectors()
+    if stored and not args.force:
         print("[4/7] Profile already generated, kept (use --force to regenerate)")
         return False
-    with_vectors, _ = db.corpus_with_vectors()
-    texts = [e.reply for e in [*with_vectors, *db.corpus_without_vectors()]]
+    texts = [e.reply for e in [*with_vectors, *without_vectors]]
     print(f"[4/7] Generating Ostap's profile from {len(texts)} messages …")
     try:
         profile = await generate_profile(llm, texts)
@@ -136,7 +171,9 @@ async def _profile(args: argparse.Namespace, db: Database, llm: LLMClient, data_
     if not profile:
         print("      the model returned nothing — re-run later")
         return True
-    db.set_setting("persona_profile", profile)
+    async with uow() as u:
+        await u.state.set_profile(profile)
+        await u.commit()
     path = data_dir / "profile.md"
     if not path.exists() or args.force:
         path.write_text(profile + "\n", encoding="utf-8")
@@ -146,12 +183,19 @@ async def _profile(args: argparse.Namespace, db: Database, llm: LLMClient, data_
     return True
 
 
-async def _notes(args: argparse.Namespace, db: Database, llm: LLMClient, settings: Settings) -> None:
+async def _notes(
+    args: argparse.Namespace,
+    uow: UnitOfWorkFactory,
+    llm: LLMClient,
+    settings: Settings,
+) -> None:
     persona_id = settings.persona_user_id
     print("[5/7] Collecting member stats …")
     stats = collect_stats(iter_export(args.export), persona_id)
     people = select_people(stats, persona_id)
-    todo = {uid for uid in people if args.force or db.get_note(uid) is None}
+    async with uow() as u:
+        existing = await u.notes.for_users(people)
+    todo = {uid for uid in people if args.force or uid not in existing}
     print(f"      {len(people)} people selected, {len(todo)} without a note")
     if not todo:
         return
@@ -162,5 +206,5 @@ async def _notes(args: argparse.Namespace, db: Database, llm: LLMClient, setting
     ]
     minutes = len(batch) / settings.prepare_rpm
     print(f"      generating {len(batch)} notes at {settings.prepare_rpm}/min (~{minutes:.0f} min) …")
-    written = await generate_notes(llm, db, batch, rpm=settings.prepare_rpm, force=args.force)
+    written = await generate_notes(llm, uow, batch, rpm=settings.prepare_rpm, force=args.force)
     print(f"      {written} notes written")

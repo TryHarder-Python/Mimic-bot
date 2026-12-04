@@ -8,10 +8,11 @@ The owner is writing this project **by hand to learn how to build LLM-powered Te
 
 ## Project
 
-MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: all 10 plan tasks implemented (2026-11-27), bot layer refactored into handlers/ + ChatService (2026-11-29), 134 tests green; the manual end-to-end run in the real group (plan Task 10 Step 9) is still pending. Source of truth for intent:
+MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: all 10 plan tasks implemented (2026-11-27), bot layer refactored into handlers/ + ChatService (2026-11-29), storage refactored to SQLAlchemy + repositories + Unit of Work and modules grouped into folders (branch `refactor/repositories-uow`, 2026-12-04; full suite not yet re-run, waiting for the owner's review); the manual end-to-end run in the real group (plan Task 10 Step 9) is still pending. Source of truth for intent:
 
 - Spec: `docs/superpowers/specs/2026-11-12-mimicbot-design.md`
 - Plan (10 tasks, interfaces + tests per task): `docs/superpowers/plans/2026-11-18-mimicbot.md`
+- Storage refactor: spec `docs/superpowers/specs/2026-12-04-repositories-uow-design.md`, plan `docs/superpowers/plans/2026-12-04-repositories-uow.md`
 - Setup/usage for humans: `README.md`; every env var with comments: `.env.example`
 
 ## Commands
@@ -21,40 +22,46 @@ uv-managed, Python 3.14 (`.python-version`). No git remote configured.
 ```bash
 uv sync                                   # install deps (incl. dev group: pytest, pytest-asyncio)
 uv run pytest                             # all tests (testpaths=tests, asyncio_mode=auto)
-uv run pytest tests/test_triggers.py::test_name_forms -v   # single test
+uv run pytest tests/services/test_triggers.py::test_name_forms -v   # single test
 uv run mimicbot                            # run the bot locally (entry: mimicbot:main → bot/app.run)
 uv run mimicbot-prepare --export result.json               # offline prep, host only; safe to re-run
 #   --skip-profile --skip-notes  (no LLM calls)  --force  (regenerate)  --extra-export F  --seed N
 docker compose up -d --build && docker compose logs -f bot   # bot in Docker, ./data mounted at /app/data
+uv run alembic revision --autogenerate -m "what changed"     # new migration after editing db/models/
 ```
 
 ## Architecture
 
-Package `src/mimicbot/`, two entry points:
+Package `src/mimicbot/`, folders by kind (tests in `tests/` mirror them): `dto/`, `db/`, `services/`, `llm/`, `bot/`, `prepare/`. Two entry points; both build the engine, run Alembic `upgrade head` (creates the DB on first run) and pass services a Unit of Work factory:
 
-- **`mimicbot-prepare`** (`prepare/cli.py`, runs on host): streams the export (several ijson passes, ~6 s each) → `prepare/corpus.py` (Ostap message + replied-to or 3 previous messages as context), embeddings, `prepare/generate.py` (profile, people notes; throttled by `PREPARE_RPM`, skips existing, stops after 5 consecutive LLM failures), seeds last 200 messages, copies `data_templates/facts.md`.
-- **`mimicbot`** (`bot/`): `bot/handlers/` (root router with `AllowedChat` filter → `admin.py` router: commands guarded by `IsAdmin` from `bot/filters.py`, then `chat.py` router: catch-all) → `chat_service.py` (`ChatService`: stores each message, on/off switch, status; `triggers.py` reply-to-bot > @mention > name > random+cooldown; `ReplyCoordinator` = one reply in flight, latest direct trigger pending, random dropped) → `reply_service.py` (`ReplyService.generate`: budget, prompt via `prompt.py`/`persona.py`, LLM, ≤3 parts) → `bot/delivery.py` (`TelegramSender`: typing delay, send; first part as reply).
-- Shared: `config.py` (`Settings`), `models.py` (`ChatMessage` + `from_aiogram`, `Media`, `CorpusEntry`), `content.py` (`flatten_text`, `format_line`), `export_parser.py`, `db.py` (all SQLite, one locked connection), `embeddings.py` + `retriever.py`, `llm.py`.
+- **`mimicbot-prepare`** (`prepare/cli.py`, runs on host): streams the export (several ijson passes, ~6 s each; parser in `prepare/export_parser.py`) → `prepare/corpus.py` (Ostap message + replied-to or 3 previous messages as context), embeddings, `prepare/generate.py` (profile, people notes; throttled by `PREPARE_RPM`, skips existing, stops after 5 consecutive LLM failures), seeds last 200 messages, copies `data_templates/facts.md`. Each step commits on its own.
+- **`mimicbot`** (`bot/`): `bot/handlers/` (root router with `AllowedChat` filter → `admin.py` router: commands guarded by `IsAdmin` from `bot/filters.py`, then `chat.py` router: catch-all) → `services/chat_service.py` (`ChatService`: stores each message, on/off switch, status; `services/triggers.py` reply-to-bot > @mention > name > random+cooldown; `services/reply_coordinator.py` = one reply in flight, latest direct trigger pending, random dropped) → `services/reply_service.py` (`ReplyService.generate`: budget, prompt via `llm/prompt.py`/`llm/persona.py`, LLM, ≤3 parts) → `bot/delivery.py` (`TelegramSender`: typing delay, send; first part as reply).
+- **Storage (`db/`)**: `models/` (SQLAlchemy ORM, one file per table; `Base` gives every table an `id` primary key, each model's `natural_key` is a unique constraint), `repositories/interfaces/` (one `abc.ABC` per table: messages, users, notes, corpus, state) + `repositories/sqlalchemy/` (implementations; `mixins.py`: `GetByMixin`, `UpsertMixin`), `unit_of_work/` (`UnitOfWork` interface + `SqlAlchemyUnitOfWork`), `migrations/` (Alembic, `0001_initial`), `engine.py` (SQLite: WAL + busy_timeout), `migrate.py`.
+- Shared: `config.py` (`Settings`), `dto/` (`ChatMessage` + `from_aiogram`, `Media`, `CorpusEntry`, `BotStatus`), `llm/client.py`, `llm/embeddings.py` + `services/retriever.py`, `services/budget.py`.
 
 Conventions:
-- `llm.py` is the only provider-aware module; switching provider = `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` (+ optional `LLM_REASONING_EFFORT`). Any LLM error/429/empty output → `[]` → bot stays silent.
-- Handlers are thin: aiogram `Message` → `ChatMessage.from_aiogram` → `ChatService`. Business logic and DB access live in `chat_service.py`, which has no aiogram code (sending goes through its `Sender` protocol; only `models.py` imports aiogram's `ContentType` for `from_aiogram`).
+- `llm/client.py` is the only provider-aware module; switching provider = `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` (+ optional `LLM_REASONING_EFFORT`). Any LLM error/429/empty output → `[]` → bot stays silent.
+- Handlers are thin: aiogram `Message` → `ChatMessage.from_aiogram` → `ChatService`. Business logic lives in `services/`, which has no aiogram code (sending goes through the `Sender` protocol; only `dto/chat_message.py` imports aiogram's `ContentType` for `from_aiogram`).
+- Services get a `UnitOfWorkFactory` and depend only on interfaces (`mimicbot.db.unit_of_work`, `mimicbot.db.repositories`); only `bot/app.py`, `prepare/cli.py` and tests import SQLAlchemy implementations. Repositories return DTOs, never ORM objects, and never commit.
+- One short Unit of Work per step (`async with uow() as u: …; await u.commit()`). Never await an LLM call, a Telegram send or embedding work inside a UoW that has written: SQLite has one writer, others would hit `database is locked`.
+- Dialect-specific SQL only in `db/repositories/sqlalchemy/mixins.py`; mixins only for logic used by 2+ repositories. Schema only via Alembic migrations (no `create_all`).
 - Handler and filter dependencies come from `Dispatcher(settings=..., chat_service=...)` workflow data in `bot/app.py`, injected by parameter name.
-- Non-text content is a `Media` enum member (`models.py`); each adapter (export parser, aiogram) maps its own names to it.
-- Runtime config comes from `Settings` only (no DB overrides). The `settings` table holds state: `enabled` (global kill switch), `last_bot_reply_at:<chat_id>` (cooldown, per chat), `budget:<day>`, `persona_profile`.
+- Non-text content is a `Media` enum member (`dto/media.py`); each adapter (export parser, aiogram) maps its own names to it.
+- Runtime config comes from `Settings` only (no DB overrides). The `settings` table holds state, read and written only through `StateRepository` (keys in its `StateKey` enum): `enabled` (global kill switch), `last_bot_reply_at:<chat_id>` (cooldown, per chat), `budget:<day>`, `persona_profile`.
+- Budget: `DAILY_REQUEST_BUDGET` for all LLM calls; random replies stop at `RANDOM_REPLY_BUDGET` (140).
 - The bot's own past messages are shown to the model as "Ostap"; Ostap's export lines ("S") are relabelled "Ostap" in corpus/samples too.
 - Hand-editable `data/profile.md` overrides the DB profile; `data/facts.md` is read on every reply.
 
 ## Testing
 
-- Tests live in repo-root `tests/` (a package): `conftest.py` has the `db` fixture; shared doubles in `tests/fakes.py` (`FakeEmbedder`, `FakeLLM`, `FakeRetriever`, `FakeBot` with async `me()` like the real Bot, `FakeReplyService`, `FakeSender`), imported as `from tests.fakes import ...`; fixture export `tests/fixtures/mini_export.json` (invented text).
+- Tests live in repo-root `tests/` (a package, subfolders mirror `src/mimicbot/`): `conftest.py` has the DB fixtures — `engine` (temp SQLite file migrated to head, `busy_timeout_ms=200` so a lock held by mistake fails fast), `session_factory`, `session` (for repository tests), `uow` (the `SqlAlchemyUnitOfWork` factory services get); shared doubles in `tests/fakes.py` (`FakeEmbedder`, `FakeLLM`, `FakeRetriever`, `FakeBot` with async `me()` like the real Bot, `FakeReplyService`, `FakeSender`), imported as `from tests.fakes import ...`; fixture export `tests/fixtures/mini_export.json` (invented text).
 - Build settings in tests with `Settings(_env_file=None, ...)` — the default reads the real repo-root `.env`.
-- `tests/test_handlers.py` feeds real `Update`s through one module-level `Dispatcher` (routers attach only once) with a fake `ChatService`; `ChatService` logic is tested with `FakeReplyService` + `FakeSender`.
+- `tests/bot/test_handlers.py` feeds real `Update`s through one module-level `Dispatcher` (routers attach only once) with a fake `ChatService`; `ChatService` logic is tested with `FakeReplyService` + `FakeSender` on the real `uow`.
 - `prepare/cli.py` imports `FastEmbedder`/`LLMClient` as module names so tests can monkeypatch `cli.FastEmbedder` / `cli.LLMClient`.
 
 ## Gotchas
 
-- `Settings`: `extra="ignore"`, empty env values = unset; `TELEGRAM_BOT_TOKEN` is accepted for `BOT_TOKEN` (owner's `.env` uses it); `require_bot()` raises `ConfigError` → `main()` exits with a one-line message.
+- `Settings`: `extra="ignore"`, empty env values = unset; `DATABASE_URL` (SQLAlchemy URL, default `sqlite+aiosqlite:///data/mimicbot.db`) replaced `DB_PATH`; `TELEGRAM_BOT_TOKEN` is accepted for `BOT_TOKEN` (owner's `.env` uses it); `require_bot()` raises `ConfigError` → `main()` exits with a one-line message.
 - openai SDK 3.x depends on `httpx2`, not `httpx` (e.g. `openai.APIConnectionError(request=httpx2.Request(...))`).
 - Gemini (checked 2026-11-27): docs moved to `aistudio.google.com/docs/…`; `gemini-2.5-flash` is deprecated (re-routed from 2026-12-01), default is `gemini-3.8-flash`; Gemini 3 always "thinks" and thinking counts toward `max_tokens` (default 4096); free-tier RPD only visible in AI Studio.
 - `Bot` is created without `parse_mode` (LLM text may contain `<`). Live messages with `sender_chat` (anonymous admins, channel posts) use the chat as sender, since `from_user` is a placeholder there.

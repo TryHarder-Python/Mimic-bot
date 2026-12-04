@@ -2,18 +2,10 @@ from functools import partial
 
 import pytest
 
-from mimicbot.db.database import Database
 from mimicbot.db.engine import build_engine, build_session_factory
 from mimicbot.db.migrate import upgrade_to_head
 from mimicbot.db.unit_of_work import UnitOfWorkFactory
 from mimicbot.db.unit_of_work.sqlalchemy import SqlAlchemyUnitOfWork
-
-
-@pytest.fixture
-def db(tmp_path):
-    database = Database(tmp_path / "t.db")
-    yield database
-    database.close()
 
 
 @pytest.fixture

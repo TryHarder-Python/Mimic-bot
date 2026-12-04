@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 
-from mimicbot.db.database import Database
+from mimicbot.db.unit_of_work import UnitOfWorkFactory
 from mimicbot.llm.client import LLMClient, LLMError
 
 log = logging.getLogger(__name__)
@@ -39,16 +39,19 @@ async def generate_profile(llm: LLMClient, persona_texts: Sequence[str]) -> str:
 
 async def generate_notes(
     llm: LLMClient,
-    db: Database,
+    uow: UnitOfWorkFactory,
     people: Sequence[tuple[int, Sequence[str], Sequence[str]]],
     rpm: int,
     force: bool = False,
 ) -> int:
     """Write a note per `(user_id, names, samples)`. Skips people who already have a note
-    (unless `force`), waits 60/rpm s between requests, survives single failures."""
+    (unless `force`), waits 60/rpm s between requests, survives single failures. Each note is
+    saved as soon as it arrives, so a stopped run keeps what it already wrote."""
     written = failures = 0
     first_call = True
-    todo = [p for p in people if force or db.get_note(p[0]) is None]
+    async with uow() as u:
+        existing = await u.notes.for_users([user_id for user_id, _, _ in people])
+    todo = [p for p in people if force or p[0] not in existing]
     for index, (user_id, names, samples) in enumerate(todo, start=1):
         if not first_call:
             await asyncio.sleep(60 / rpm)
@@ -65,7 +68,9 @@ async def generate_notes(
             continue
         failures = 0
         if note:
-            db.set_note(user_id, note)
+            async with uow() as u:
+                await u.notes.set(user_id, note)
+                await u.commit()
             written += 1
         print(f"  note {index}/{len(todo)} ({names[0] if names else user_id}): {'ok' if note else 'empty'}")
     return written
