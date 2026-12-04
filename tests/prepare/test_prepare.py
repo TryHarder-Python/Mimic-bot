@@ -118,6 +118,7 @@ async def _summary(u):
 
 def test_cli_end_to_end_with_fakes(tmp_path, monkeypatch):
     url = f"sqlite+aiosqlite:///{tmp_path / 'mimicbot.db'}"
+    monkeypatch.chdir(tmp_path)  # any relative default (data/…) lands in tmp, never in the repo
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("PREPARE_RPM", "60000")
