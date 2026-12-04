@@ -1,8 +1,12 @@
+from functools import partial
+
 import pytest
 
 from mimicbot.db.database import Database
 from mimicbot.db.engine import build_engine, build_session_factory
 from mimicbot.db.migrate import upgrade_to_head
+from mimicbot.db.unit_of_work import UnitOfWorkFactory
+from mimicbot.db.unit_of_work.sqlalchemy import SqlAlchemyUnitOfWork
 
 
 @pytest.fixture
@@ -31,3 +35,9 @@ def session_factory(engine):
 async def session(session_factory):
     async with session_factory() as session:
         yield session
+
+
+@pytest.fixture
+def uow(session_factory) -> UnitOfWorkFactory:
+    """The same Unit of Work factory the bot uses, on the temp database."""
+    return partial(SqlAlchemyUnitOfWork, session_factory)
