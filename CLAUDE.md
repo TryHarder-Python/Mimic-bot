@@ -27,8 +27,9 @@ uv run mimicbot                            # run the bot locally (entry: mimicbo
 uv run mimicbot-prepare --export result.json               # offline prep, host only; safe to re-run
 #   --skip-profile --skip-notes  (no LLM calls)  --force  (regenerate)  --extra-export F  --seed N
 docker compose up -d --build && docker compose logs -f bot   # bot in Docker, ./data mounted at /app/data
-uv run alembic revision --autogenerate -m "what changed"     # new migration after editing db/models/
+uv run alembic revision --autogenerate -m "what changed"     # new migration after editing db/models/ (alembic.ini post-write hooks run ruff check --fix + format on it)
 ruff check --fix src tests                # lint + import order (ruff installed globally; config in pyproject.toml)
+ruff format src tests                     # format (line-length 120); `--check` to only report
 ```
 
 ## Architecture
