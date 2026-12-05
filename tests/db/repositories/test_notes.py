@@ -1,11 +1,11 @@
 import pytest
 
-from mimicbot.db.repositories.sqlalchemy import SqlAlchemyNoteRepository
+from mimicbot.db.repositories.sqlalchemy import NoteSqlAlchemyRepository
 
 
 @pytest.fixture
 def repo(session):
-    return SqlAlchemyNoteRepository(session)
+    return NoteSqlAlchemyRepository(session)
 
 
 async def test_notes_for_users(repo):

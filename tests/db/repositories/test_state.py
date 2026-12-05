@@ -4,14 +4,14 @@ import pytest
 from sqlalchemy import select
 
 from mimicbot.db.models import SettingModel
-from mimicbot.db.repositories.sqlalchemy import SqlAlchemyStateRepository
+from mimicbot.db.repositories.sqlalchemy import StateSqlAlchemyRepository
 
 T = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
 def repo(session):
-    return SqlAlchemyStateRepository(session)
+    return StateSqlAlchemyRepository(session)
 
 
 async def test_enabled_defaults_on_and_toggles(repo):  # Review Focus 3: same session

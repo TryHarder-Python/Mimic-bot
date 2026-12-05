@@ -6,7 +6,7 @@ from mimicbot.db.repositories.sqlalchemy.base import SqlAlchemyRepository
 from mimicbot.db.repositories.sqlalchemy.mixins import UpsertMixin
 
 
-class SqlAlchemyUserRepository(UpsertMixin, SqlAlchemyRepository, UserRepository):
+class UserSqlAlchemyRepository(UpsertMixin, SqlAlchemyRepository, UserRepository):
     model = UserModel
 
     async def upsert(self, user_id: int, name: str, username: str | None, seen_at: datetime) -> None:

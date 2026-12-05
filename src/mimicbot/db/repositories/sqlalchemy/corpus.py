@@ -10,7 +10,7 @@ from mimicbot.db.repositories.sqlalchemy.mixins import UpsertMixin
 from mimicbot.dto import CorpusEntry
 
 
-class SqlAlchemyCorpusRepository(UpsertMixin, SqlAlchemyRepository, CorpusRepository):
+class CorpusSqlAlchemyRepository(UpsertMixin, SqlAlchemyRepository, CorpusRepository):
     model = CorpusEntryModel
 
     async def add_entries(self, entries: Iterable[CorpusEntry]) -> int:

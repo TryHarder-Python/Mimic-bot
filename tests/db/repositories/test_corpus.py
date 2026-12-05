@@ -1,13 +1,13 @@
 import numpy as np
 import pytest
 
-from mimicbot.db.repositories.sqlalchemy import SqlAlchemyCorpusRepository
+from mimicbot.db.repositories.sqlalchemy import CorpusSqlAlchemyRepository
 from mimicbot.dto import CorpusEntry
 
 
 @pytest.fixture
 def repo(session):
-    return SqlAlchemyCorpusRepository(session)
+    return CorpusSqlAlchemyRepository(session)
 
 
 async def test_dedup_and_vectors(repo):

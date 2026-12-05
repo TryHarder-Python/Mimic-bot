@@ -9,7 +9,7 @@ from mimicbot.db.repositories.sqlalchemy.base import SqlAlchemyRepository
 from mimicbot.db.repositories.sqlalchemy.mixins import GetByMixin, UpsertMixin
 
 
-class SqlAlchemyNoteRepository(
+class NoteSqlAlchemyRepository(
     GetByMixin[PeopleNoteModel],
     UpsertMixin,
     SqlAlchemyRepository,

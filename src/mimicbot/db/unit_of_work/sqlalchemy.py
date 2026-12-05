@@ -4,11 +4,11 @@ from typing import Self
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from mimicbot.db.repositories.sqlalchemy import (
-    SqlAlchemyCorpusRepository,
-    SqlAlchemyMessageRepository,
-    SqlAlchemyNoteRepository,
-    SqlAlchemyStateRepository,
-    SqlAlchemyUserRepository,
+    CorpusSqlAlchemyRepository,
+    MessageSqlAlchemyRepository,
+    NoteSqlAlchemyRepository,
+    StateSqlAlchemyRepository,
+    UserSqlAlchemyRepository,
 )
 from mimicbot.db.unit_of_work.interface import UnitOfWork
 
@@ -23,11 +23,11 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
 
     async def __aenter__(self) -> Self:
         self._session = session = self._session_factory()
-        self.messages = SqlAlchemyMessageRepository(session)
-        self.users = SqlAlchemyUserRepository(session)
-        self.notes = SqlAlchemyNoteRepository(session)
-        self.corpus = SqlAlchemyCorpusRepository(session)
-        self.state = SqlAlchemyStateRepository(session)
+        self.messages = MessageSqlAlchemyRepository(session)
+        self.users = UserSqlAlchemyRepository(session)
+        self.notes = NoteSqlAlchemyRepository(session)
+        self.corpus = CorpusSqlAlchemyRepository(session)
+        self.state = StateSqlAlchemyRepository(session)
         return self
 
     async def __aexit__(

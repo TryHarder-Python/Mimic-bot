@@ -26,7 +26,7 @@ def _budget_key(day: date) -> str:
     return f"{StateKey.BUDGET}:{day.isoformat()}"
 
 
-class SqlAlchemyStateRepository(
+class StateSqlAlchemyRepository(
     GetByMixin[SettingModel],
     UpsertMixin,
     SqlAlchemyRepository,

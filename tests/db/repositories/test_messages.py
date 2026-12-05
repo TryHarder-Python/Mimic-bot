@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from mimicbot.db.models import MessageModel
-from mimicbot.db.repositories.sqlalchemy import SqlAlchemyMessageRepository
+from mimicbot.db.repositories.sqlalchemy import MessageSqlAlchemyRepository
 from mimicbot.dto import ChatMessage
 
 T0 = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
@@ -16,7 +16,7 @@ def msg(mid, user_id=1, text="hi", reply_to=None, is_bot=False):
 
 @pytest.fixture
 def repo(session):
-    return SqlAlchemyMessageRepository(session)
+    return MessageSqlAlchemyRepository(session)
 
 
 async def test_recent_order_and_limit(repo):

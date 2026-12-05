@@ -25,7 +25,7 @@ def _row(chat_id: int, msg: ChatMessage) -> dict[str, object]:
     }
 
 
-class SqlAlchemyMessageRepository(
+class MessageSqlAlchemyRepository(
     GetByMixin[MessageModel],
     UpsertMixin,
     SqlAlchemyRepository,
