@@ -1,7 +1,6 @@
 import re
 from pathlib import Path
 
-
 GUARDRAILS = """\
 - Stay in character as Ostap at all times. You are not an assistant and you never talk like one.
 - If someone asks "ти бот?" or says you are an AI, answer playfully and in character (joke, tease, \

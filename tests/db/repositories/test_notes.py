@@ -1,5 +1,7 @@
 import pytest
+from sqlalchemy import select
 
+from mimicbot.db.models import PeopleNoteModel
 from mimicbot.db.repositories.sqlalchemy import NoteSqlAlchemyRepository
 
 
@@ -15,8 +17,9 @@ async def test_notes_for_users(repo):
     assert await repo.get(1) == "a" and await repo.get(3) is None and await repo.for_users([]) == {}
 
 
-async def test_note_set_twice_in_one_session(repo):  # Review Focus 3
+async def test_note_set_twice_in_one_session(repo, session):  # Review Focus 3
     await repo.set(1, "a")
-    assert await repo.get(1) == "a"
+    # something else in this session holds the row, so the session keeps its copy with "a"
+    cached = await session.scalar(select(PeopleNoteModel).filter_by(user_id=1))
     await repo.set(1, "b")
-    assert await repo.get(1) == "b"
+    assert await repo.get(1) == "b" and cached.note == "b"

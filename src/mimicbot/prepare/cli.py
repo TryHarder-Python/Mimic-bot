@@ -155,12 +155,11 @@ async def _profile(
         print("[4/7] Skipping profile (--skip-profile)")
         return False
     async with uow() as u:
-        stored = await u.state.profile()
+        if await u.state.profile() and not args.force:
+            print("[4/7] Profile already generated, kept (use --force to regenerate)")
+            return False
         with_vectors, _ = await u.corpus.with_vectors()
         without_vectors = await u.corpus.without_vectors()
-    if stored and not args.force:
-        print("[4/7] Profile already generated, kept (use --force to regenerate)")
-        return False
     texts = [e.reply for e in [*with_vectors, *without_vectors]]
     print(f"[4/7] Generating Ostap's profile from {len(texts)} messages …")
     try:

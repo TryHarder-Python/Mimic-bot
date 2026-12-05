@@ -9,10 +9,10 @@ from aiogram.types import Chat, Message, Update, User
 from mimicbot.bot import handlers
 from mimicbot.bot.delivery import TelegramSender
 from mimicbot.bot.handlers.admin import status_text
-from mimicbot.services.budget import RequestBudget
-from mimicbot.dto import BotStatus
-from mimicbot.services.chat_service import ChatService
 from mimicbot.config import Settings
+from mimicbot.dto import BotStatus
+from mimicbot.services.budget import RequestBudget
+from mimicbot.services.chat_service import ChatService
 from mimicbot.services.triggers import TriggerPolicy, build_name_pattern
 from tests.fakes import FakeBot, FakeReplyService
 

@@ -3,8 +3,8 @@ from collections import Counter, OrderedDict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from mimicbot.llm.prompt import format_line
 from mimicbot.dto import ChatMessage
+from mimicbot.llm.prompt import format_line
 from mimicbot.prepare.corpus import label_persona
 
 MIN_SAMPLE_CHARS = 15

@@ -1,8 +1,11 @@
+import io
 import logging
 
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect
 
 from mimicbot.db.engine import build_engine
@@ -48,6 +51,25 @@ async def test_downgrade_drops_tables(engine):
         await conn.run_sync(lambda c: command.downgrade(alembic_config(c), "base"))
         names = await conn.run_sync(lambda c: set(inspect(c).get_table_names()))
     assert names == {"alembic_version"}
+
+
+def postgres_sql(revision: str) -> str:
+    """The SQL a migration would run on Postgres (offline: no server needed)."""
+    buffer = io.StringIO()
+    context = MigrationContext.configure(dialect_name="postgresql", opts={"as_sql": True, "output_buffer": buffer})
+    script = ScriptDirectory.from_config(alembic_config()).get_revision(revision)
+    with Operations.context(context):
+        script.module.upgrade()
+    return buffer.getvalue()
+
+
+def test_postgres_ids_are_64_bit():  # Review Focus 5: SQLite integers are always 64-bit, Postgres INTEGER is not
+    sql = postgres_sql("0001")
+    assert "INTEGER" not in sql and " SERIAL" not in sql  # Postgres' 32-bit types
+    assert sql.count("id BIGSERIAL") == sql.count("CREATE TABLE") == 5  # every table's own id
+    for column in ("id BIGSERIAL", "chat_id BIGINT", "message_id BIGINT", "user_id BIGINT", "reply_to BIGINT",
+                   "msg_id BIGINT"):
+        assert column in sql, column
 
 
 async def test_migrations_keep_app_loggers_enabled(tmp_path):  # Review Focus 4

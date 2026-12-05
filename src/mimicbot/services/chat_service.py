@@ -66,10 +66,6 @@ class ChatService:
         log.info("trigger %s on message %s from %s", trigger, msg.message_id, msg.name)
         await self.coordinator.submit(msg, trigger, partial(self._reply, chat_id))
 
-    async def is_enabled(self) -> bool:
-        async with self.uow() as uow:
-            return await uow.state.is_enabled()
-
     async def set_enabled(self, enabled: bool) -> None:
         async with self.uow() as uow:
             await uow.state.set_enabled(enabled)

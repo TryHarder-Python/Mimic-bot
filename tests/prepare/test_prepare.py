@@ -1,9 +1,11 @@
 import asyncio
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 from mimicbot.db.engine import build_engine, build_session_factory
 from mimicbot.db.unit_of_work.sqlalchemy import SqlAlchemyUnitOfWork
+from mimicbot.dto import ChatMessage
 from mimicbot.llm.client import LLMError
 from mimicbot.prepare import cli
 from mimicbot.prepare.corpus import build_persona_corpus
@@ -33,8 +35,6 @@ def test_corpus_without_reply_uses_previous_messages():
 
 
 def test_corpus_skips_media_only_messages():
-    from mimicbot.dto import ChatMessage
-    from datetime import UTC, datetime
     now = datetime.now(UTC)
     msgs = [ChatMessage(1, PERSONA, "S", None, "[стікер 😂]", None, now),
             ChatMessage(2, PERSONA, "S", None, "[фото] глянь", None, now)]

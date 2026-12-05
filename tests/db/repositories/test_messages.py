@@ -46,7 +46,7 @@ async def test_ids_are_assigned(repo, session):
     assert sorted(await session.scalars(select(MessageModel.id))) == [1, 2]
 
 
-async def test_telegram_ids_beyond_32_bits(repo):  # Review Focus 5
+async def test_telegram_ids_beyond_32_bits(repo):  # the Postgres column types: test_migrations.py
     big = ChatMessage(2_147_483_648, 7_000_000_000, "X", None, "hi", None, T0)
     await repo.add(-1001234567890, big)
     assert await repo.get(-1001234567890, 2_147_483_648) == big

@@ -3,8 +3,8 @@ from collections import OrderedDict, deque
 from collections.abc import Iterable
 from dataclasses import replace
 
-from mimicbot.llm.prompt import format_line
 from mimicbot.dto import ChatMessage, CorpusEntry
+from mimicbot.llm.prompt import format_line
 
 PERSONA_LABEL = "Ostap"
 _MEDIA_ONLY = re.compile(r"^\[[^\]]*\]$")  # "[стікер 😂]" — nothing the bot could say in text

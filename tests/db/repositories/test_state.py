@@ -14,12 +14,14 @@ def repo(session):
     return StateSqlAlchemyRepository(session)
 
 
-async def test_enabled_defaults_on_and_toggles(repo):  # Review Focus 3: same session
+async def test_enabled_defaults_on_and_toggles(repo, session):  # Review Focus 3: same session
     assert await repo.is_enabled()
     await repo.set_enabled(False)
+    # something else in this session holds the row, so the session keeps its copy with "0"
+    cached = await session.scalar(select(SettingModel).filter_by(key="enabled"))
     assert not await repo.is_enabled()
     await repo.set_enabled(True)
-    assert await repo.is_enabled()
+    assert await repo.is_enabled() and cached.value == "1"
 
 
 async def test_last_reply_at_per_chat(repo):

@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from mimicbot.prepare.export_parser import flatten_text, iter_export, parse_message, read_export_chat_id
 from mimicbot.dto import ChatMessage
+from mimicbot.prepare.export_parser import flatten_text, iter_export, parse_message, read_export_chat_id
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "mini_export.json"
 
