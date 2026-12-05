@@ -22,6 +22,7 @@ SETTINGS = Settings(_env_file=None, group_chat_id=GROUP_ID, owner_user_id=OWNER)
 MARKO = User(id=1, is_bot=False, first_name="Марко")
 OWNER_USER = User(id=OWNER, is_bot=False, first_name="Owner")
 STATUS = BotStatus(enabled=True, model="m-1", chance=0.05, used=3, limit=200, stored=42)
+REFUSAL = "пшов нахуй"  # ignore_other_mimic_commands' answer to any /mimic_… command it doesn't run
 
 dp = Dispatcher()  # routers can be attached only once, so one dispatcher for the module
 dp.include_router(handlers.router)
@@ -93,9 +94,9 @@ async def test_admin_status(chat_service):
     assert replies(bot) == [status_text(STATUS)]
 
 
-async def test_non_admin_command_is_swallowed(chat_service):
+async def test_non_admin_command_is_refused(chat_service):
     _, bot = await feed(message("/mimic_off"), chat_service, FakeBot(member_status="member"))
-    assert chat_service.enabled == [] and replies(bot) == []
+    assert chat_service.enabled == [] and replies(bot) == [REFUSAL]
     assert chat_service.handled == []  # not stored, not answered as Ostap
 
 
@@ -107,13 +108,13 @@ async def test_group_admin_can_command(chat_service):
 async def test_command_with_bot_mention(chat_service):  # what the "/" menu sends in groups
     await feed(message("/mimic_off@mimic_test_bot", user=OWNER_USER), chat_service)
     _, bot = await feed(message("/mimic_off@mimic_test_bot"), chat_service, FakeBot(member_status="member"))
-    assert chat_service.enabled == [False] and replies(bot) == [] and chat_service.handled == []
+    assert chat_service.enabled == [False] and replies(bot) == [REFUSAL] and chat_service.handled == []
 
 
 @pytest.mark.parametrize("text", ["/mimic_chance 5", "/MIMIC_OFF", "/mimic_off@OtherBot"])
-async def test_other_mimic_commands_are_swallowed(chat_service, text):
+async def test_other_mimic_commands_are_refused(chat_service, text):
     _, bot = await feed(message(text, user=OWNER_USER), chat_service)
-    assert chat_service.handled == [] and chat_service.enabled == [] and replies(bot) == []
+    assert chat_service.handled == [] and chat_service.enabled == [] and replies(bot) == [REFUSAL]
 
 
 async def test_admin_of_a_foreign_group_cannot_switch_off(chat_service):

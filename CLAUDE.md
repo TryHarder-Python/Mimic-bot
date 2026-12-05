@@ -8,7 +8,7 @@ The owner is writing this project **by hand to learn how to build LLM-powered Te
 
 ## Project
 
-MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: all 10 plan tasks implemented (2026-11-27), bot layer refactored into handlers/ + ChatService (2026-11-29), storage refactored to SQLAlchemy + repositories + Unit of Work and modules grouped into folders (branch `refactor/repositories-uow`, 2026-12-04, approved 2026-12-05; full suite 159 passed, 5 fail in `tests/bot/test_handlers.py` since `c22a793` made `ignore_other_mimic_commands` reply instead of staying silent); the manual end-to-end run in the real group (plan Task 10 Step 9) is still pending. Source of truth for intent:
+MimicBot is a Telegram group bot (aiogram 3) that talks like a real group member, Ostap, while he's away (he consented). Status: all 10 plan tasks implemented (2026-11-27), bot layer refactored into handlers/ + ChatService (2026-11-29), storage refactored to SQLAlchemy + repositories + Unit of Work and modules grouped into folders (merged to main 2026-12-05; 164 tests pass); the manual end-to-end run in the real group (plan Task 10 Step 9) is still pending. Source of truth for intent:
 
 - Spec: `docs/superpowers/specs/2026-11-12-mimicbot-design.md`
 - Plan (10 tasks, interfaces + tests per task): `docs/superpowers/plans/2026-11-18-mimicbot.md`
