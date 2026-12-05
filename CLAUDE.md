@@ -28,6 +28,7 @@ uv run mimicbot-prepare --export result.json               # offline prep, host 
 #   --skip-profile --skip-notes  (no LLM calls)  --force  (regenerate)  --extra-export F  --seed N
 docker compose up -d --build && docker compose logs -f bot   # bot in Docker, ./data mounted at /app/data
 uv run alembic revision --autogenerate -m "what changed"     # new migration after editing db/models/
+ruff check --fix src tests                # lint + import order (ruff installed globally; config in pyproject.toml)
 ```
 
 ## Architecture
