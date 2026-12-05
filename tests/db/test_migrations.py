@@ -53,20 +53,21 @@ async def test_downgrade_drops_tables(engine):
     assert names == {"alembic_version"}
 
 
-def postgres_sql(revision: str) -> str:
-    """The SQL a migration would run on Postgres (offline: no server needed)."""
+def postgres_upgrade_sql() -> str:
+    """The SQL all migrations, base to head, would run on Postgres (offline: no server needed)."""
     buffer = io.StringIO()
     context = MigrationContext.configure(dialect_name="postgresql", opts={"as_sql": True, "output_buffer": buffer})
-    script = ScriptDirectory.from_config(alembic_config()).get_revision(revision)
+    head_to_base = ScriptDirectory.from_config(alembic_config()).walk_revisions()
     with Operations.context(context):
-        script.module.upgrade()
+        for script in reversed(list(head_to_base)):
+            script.module.upgrade()
     return buffer.getvalue()
 
 
 def test_postgres_ids_are_64_bit():  # Review Focus 5: SQLite integers are always 64-bit, Postgres INTEGER is not
-    sql = postgres_sql("0001")
+    sql = postgres_upgrade_sql()
     assert "INTEGER" not in sql and " SERIAL" not in sql  # Postgres' 32-bit types
-    assert sql.count("id BIGSERIAL") == sql.count("CREATE TABLE") == 5  # every table's own id
+    assert sql.count("id BIGSERIAL") == sql.count("CREATE TABLE")  # every table's own id
     for column in ("id BIGSERIAL", "chat_id BIGINT", "message_id BIGINT", "user_id BIGINT", "reply_to BIGINT",
                    "msg_id BIGINT"):
         assert column in sql, column

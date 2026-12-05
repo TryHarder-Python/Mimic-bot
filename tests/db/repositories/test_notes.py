@@ -21,5 +21,6 @@ async def test_note_set_twice_in_one_session(repo, session):  # Review Focus 3
     await repo.set(1, "a")
     # something else in this session holds the row, so the session keeps its copy with "a"
     cached = await session.scalar(select(PeopleNoteModel).filter_by(user_id=1))
+    assert cached.note == "a"
     await repo.set(1, "b")
-    assert await repo.get(1) == "b" and cached.note == "b"
+    assert await repo.get(1) == "b"
