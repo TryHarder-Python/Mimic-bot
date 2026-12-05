@@ -36,8 +36,10 @@ def test_corpus_without_reply_uses_previous_messages():
 
 def test_corpus_skips_media_only_messages():
     now = datetime.now(UTC)
-    msgs = [ChatMessage(1, PERSONA, "S", None, "[стікер 😂]", None, now),
-            ChatMessage(2, PERSONA, "S", None, "[фото] глянь", None, now)]
+    msgs = [
+        ChatMessage(1, PERSONA, "S", None, "[стікер 😂]", None, now),
+        ChatMessage(2, PERSONA, "S", None, "[фото] глянь", None, now),
+    ]
     assert [e.msg_id for e in build_persona_corpus(msgs, PERSONA, "export")] == [2]
 
 
@@ -98,6 +100,7 @@ async def test_generate_notes_force_overwrites(uow):
 
 def read_db(url, query):
     """Run `query(uow)` against the database the CLI wrote (the test itself is sync)."""
+
     async def run():
         engine = build_engine(url)
         try:
@@ -105,6 +108,7 @@ def read_db(url, query):
                 return await query(u)
         finally:
             await engine.dispose()
+
     return asyncio.run(run())
 
 

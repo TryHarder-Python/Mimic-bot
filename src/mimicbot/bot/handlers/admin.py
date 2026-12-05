@@ -39,10 +39,12 @@ async def ignore_other_mimic_commands(message: Message) -> None:
 
 
 def status_text(status: BotStatus) -> str:
-    return "\n".join([
-        f"MimicBot: {'увімкнено ✅' if status.enabled else 'вимкнено ⛔'}",
-        f"Модель: {status.model}",
-        f"Випадкові відповіді: {status.chance * 100:g}%",
-        f"Запити до LLM сьогодні: {status.used}/{status.limit}",
-        f"Повідомлень збережено: {status.stored}",
-    ])
+    return "\n".join(
+        [
+            f"MimicBot: {'увімкнено ✅' if status.enabled else 'вимкнено ⛔'}",
+            f"Модель: {status.model}",
+            f"Випадкові відповіді: {status.chance * 100:g}%",
+            f"Запити до LLM сьогодні: {status.used}/{status.limit}",
+            f"Повідомлень збережено: {status.stored}",
+        ]
+    )

@@ -39,13 +39,15 @@ def build_messages(
     history: Sequence[str],
     trigger_line: str,
 ) -> list[dict[str, str]]:
-    system = "\n\n".join([
-        ROLE_INTRO,
-        "## How Ostap writes\n" + (profile.strip() or "(no profile yet — copy the style of the examples)"),
-        "## Rules\n" + GUARDRAILS,
-        "## Known facts about Ostap\n" + (facts.strip() or NO_FACTS),
-        "## Output\n" + OUTPUT_RULES,
-    ])
+    system = "\n\n".join(
+        [
+            ROLE_INTRO,
+            "## How Ostap writes\n" + (profile.strip() or "(no profile yet — copy the style of the examples)"),
+            "## Rules\n" + GUARDRAILS,
+            "## Known facts about Ostap\n" + (facts.strip() or NO_FACTS),
+            "## Output\n" + OUTPUT_RULES,
+        ]
+    )
 
     sections: list[str] = []
     if notes:

@@ -30,9 +30,7 @@ class LLMClient:
         self.reasoning_effort = reasoning_effort
         # An empty key would make the SDK fall back to OPENAI_API_KEY; send a dummy instead
         # so a missing key shows up as a clear 401 in the logs.
-        self._client = client or AsyncOpenAI(
-            base_url=base_url, api_key=api_key or "unset", timeout=REQUEST_TIMEOUT
-        )
+        self._client = client or AsyncOpenAI(base_url=base_url, api_key=api_key or "unset", timeout=REQUEST_TIMEOUT)
 
     async def complete(self, messages: list[dict[str, str]]) -> str:
         """Return the reply text, or "" when the model returned nothing (e.g. a thinking

@@ -40,8 +40,16 @@ def test_from_aiogram_text_and_reply():
 
 
 def test_from_aiogram_sticker():
-    sticker = Sticker(file_id="f", file_unique_id="u", type="regular", width=1, height=1,
-                      is_animated=False, is_video=False, emoji="😂")
+    sticker = Sticker(
+        file_id="f",
+        file_unique_id="u",
+        type="regular",
+        width=1,
+        height=1,
+        is_animated=False,
+        is_video=False,
+        emoji="😂",
+    )
     assert ChatMessage.from_aiogram(tg(sticker=sticker)).text == "[стікер 😂]"
 
 

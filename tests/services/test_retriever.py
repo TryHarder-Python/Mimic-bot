@@ -4,8 +4,9 @@ from tests.fakes import FakeEmbedder
 
 
 async def test_retriever_finds_similar(uow):
-    entries = [CorpusEntry("export", i, ctx, f"r{i}") for i, ctx in
-               enumerate(["де пиво", "коли матч", "привіт усім"], start=1)]
+    entries = [
+        CorpusEntry("export", i, ctx, f"r{i}") for i, ctx in enumerate(["де пиво", "коли матч", "привіт усім"], start=1)
+    ]
     emb = FakeEmbedder()
     async with uow() as u:
         await u.corpus.add_entries(entries)

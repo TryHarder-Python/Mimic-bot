@@ -6,9 +6,14 @@ import pytest
 from mimicbot.services.triggers import Trigger, TriggerInput, TriggerPolicy, build_name_pattern
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
-P = TriggerPolicy(bot_user_id=99, bot_username="mimic_test_bot", namesake_id=1000002,
-                  name_pattern=build_name_pattern(["остап", "остап", "остап", "ostap"]),
-                  random_chance=0.01, cooldown=timedelta(minutes=10))
+P = TriggerPolicy(
+    bot_user_id=99,
+    bot_username="mimic_test_bot",
+    namesake_id=1000002,
+    name_pattern=build_name_pattern(["остап", "остап", "остап", "ostap"]),
+    random_chance=0.01,
+    cooldown=timedelta(minutes=10),
+)
 
 
 def inp(text="", reply_to=None, from_bot=False):

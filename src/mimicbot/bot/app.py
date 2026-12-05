@@ -71,8 +71,12 @@ async def _run_bot(settings: Settings, uow: UnitOfWorkFactory) -> None:
             stored = await u.messages.count(settings.group_chat_id)
         log.info(
             "@%s started: group %s, owner %s, model %s, %d corpus examples, %d stored messages",
-            me.username, settings.group_chat_id, settings.owner_user_id, settings.llm_model,
-            corpus_size, stored,
+            me.username,
+            settings.group_chat_id,
+            settings.owner_user_id,
+            settings.llm_model,
+            corpus_size,
+            stored,
         )
         await dp.start_polling(bot, allowed_updates=["message"])
     finally:

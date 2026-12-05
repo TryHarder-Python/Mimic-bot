@@ -14,10 +14,7 @@ class CorpusSqlAlchemyRepository(UpsertMixin, SqlAlchemyRepository, CorpusReposi
     model = CorpusEntryModel
 
     async def add_entries(self, entries: Iterable[CorpusEntry]) -> int:
-        rows = [
-            {"source": e.source, "msg_id": e.msg_id, "context": e.context, "reply": e.reply}
-            for e in entries
-        ]
+        rows = [{"source": e.source, "msg_id": e.msg_id, "context": e.context, "reply": e.reply} for e in entries]
         if not rows:
             return 0
         # rowcount of an executemany isn't reliable across drivers: count before and after

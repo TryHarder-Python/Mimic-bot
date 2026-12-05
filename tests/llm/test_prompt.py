@@ -7,9 +7,14 @@ from mimicbot.llm.prompt import build_messages, format_line, split_reply
 
 
 def test_build_messages_sections_in_order():
-    msgs = build_messages(profile="PROFILE", facts="", notes=[("Марко", "друг")],
-                          examples=[CorpusEntry("export", 1, "Марко: де ти", "тут")],
-                          history=["A: one", "B: two"], trigger_line="B: остап?")
+    msgs = build_messages(
+        profile="PROFILE",
+        facts="",
+        notes=[("Марко", "друг")],
+        examples=[CorpusEntry("export", 1, "Марко: де ти", "тут")],
+        history=["A: one", "B: two"],
+        trigger_line="B: остап?",
+    )
     assert [m["role"] for m in msgs] == ["system", "user"]
     system, user = msgs[0]["content"], msgs[1]["content"]
     assert "PROFILE" in system and "none" in system.lower() and "ти бот" in system
@@ -22,9 +27,19 @@ def test_build_messages_with_facts():
     assert "він у Львові" in msgs[0]["content"] and "stay vague" not in msgs[0]["content"]
 
 
-@pytest.mark.parametrize("raw,expected", [
-    ("Остап: та норм", ["та норм"]), ('"йо"', ["йо"]), ("a\n\nb\nc\nd", ["a", "b", "c"]), ("", []), ("   \n ", []),
-    ("ostap: «ок»", ["ок"]), ("а: та", ["та"]), ("а що", ["а що"])])
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("Остап: та норм", ["та норм"]),
+        ('"йо"', ["йо"]),
+        ("a\n\nb\nc\nd", ["a", "b", "c"]),
+        ("", []),
+        ("   \n ", []),
+        ("ostap: «ок»", ["ок"]),
+        ("а: та", ["та"]),
+        ("а що", ["а що"]),
+    ],
+)
 def test_split_reply(raw, expected):
     assert split_reply(raw) == expected
 

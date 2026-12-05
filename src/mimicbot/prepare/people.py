@@ -64,8 +64,9 @@ def collect_stats(messages: Iterable[ChatMessage], persona_id: int, window: int 
 def select_people(stats: dict[int, PersonStats], persona_id: int, top_n: int = 50) -> list[int]:
     """Everyone who talked with Ostap, then the `top_n` most active members."""
     candidates = [s for uid, s in stats.items() if uid is not None and uid != persona_id]
-    talked = sorted((s for s in candidates if s.persona_interactions > 0),
-                    key=lambda s: (-s.persona_interactions, -s.count, s.user_id))
+    talked = sorted(
+        (s for s in candidates if s.persona_interactions > 0), key=lambda s: (-s.persona_interactions, -s.count, s.user_id)
+    )
     active = sorted(candidates, key=lambda s: (-s.count, s.user_id))[:top_n]
     return list(dict.fromkeys(s.user_id for s in [*talked, *active]))
 
@@ -88,9 +89,7 @@ def collect_samples(
         target = recent.get(msg.reply_to)
         other = _other_side(msg, target, persona_id)
         if other in user_ids and len(exchanges[other]) < MAX_EXCHANGES:
-            exchanges[other].append(
-                format_line(label_persona(msg, persona_id), label_persona(target, persona_id).name)
-            )
+            exchanges[other].append(format_line(label_persona(msg, persona_id), label_persona(target, persona_id).name))
         elif msg.user_id in user_ids and len(msg.text) >= MIN_SAMPLE_CHARS:
             uid = msg.user_id
             seen[uid] += 1

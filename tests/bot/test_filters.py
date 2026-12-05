@@ -16,16 +16,25 @@ OWNER_USER = User(id=OWNER, is_bot=False, first_name="Owner")
 
 
 def message(chat_id=GROUP_ID, chat_type="supergroup", user=MARKO, **kw):
-    return Message(message_id=1, date=datetime.now(UTC), chat=Chat(id=chat_id, type=chat_type, title="Г"),
-                   from_user=user, text="/mimic_status", **kw)
+    return Message(
+        message_id=1,
+        date=datetime.now(UTC),
+        chat=Chat(id=chat_id, type=chat_type, title="Г"),
+        from_user=user,
+        text="/mimic_status",
+        **kw,
+    )
 
 
-@pytest.mark.parametrize(("chat_id", "chat_type", "allowed"), [
-    (GROUP_ID, "supergroup", True),
-    (OWNER, "private", True),
-    (5, "private", False),  # someone else's private chat
-    (-999, "supergroup", False),  # another group
-])
+@pytest.mark.parametrize(
+    ("chat_id", "chat_type", "allowed"),
+    [
+        (GROUP_ID, "supergroup", True),
+        (OWNER, "private", True),
+        (5, "private", False),  # someone else's private chat
+        (-999, "supergroup", False),  # another group
+    ],
+)
 async def test_allowed_chat(chat_id, chat_type, allowed):
     assert await AllowedChat()(message(chat_id, chat_type), settings=SETTINGS) is allowed
 
@@ -38,9 +47,15 @@ async def test_allowed_chat_logs_each_ignored_chat_once(caplog):
     assert len([r for r in caplog.records if "-999" in r.getMessage()]) == 1
 
 
-@pytest.mark.parametrize(("status", "is_admin"), [
-    ("member", False), ("administrator", True), ("creator", True), ("error", False),
-])
+@pytest.mark.parametrize(
+    ("status", "is_admin"),
+    [
+        ("member", False),
+        ("administrator", True),
+        ("creator", True),
+        ("error", False),
+    ],
+)
 async def test_is_admin_by_member_status(status, is_admin):
     assert await IsAdmin()(message(), bot=FakeBot(member_status=status), settings=SETTINGS) is is_admin
 

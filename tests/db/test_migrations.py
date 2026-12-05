@@ -13,8 +13,13 @@ from mimicbot.db.migrate import alembic_config, upgrade_to_head
 from mimicbot.db.models import Base
 
 TABLES = {"messages", "users", "people_notes", "persona_corpus", "settings", "alembic_version"}
-NATURAL_KEYS = {"messages": ["chat_id", "message_id"], "users": ["user_id"], "people_notes": ["user_id"],
-                "persona_corpus": ["source", "msg_id"], "settings": ["key"]}
+NATURAL_KEYS = {
+    "messages": ["chat_id", "message_id"],
+    "users": ["user_id"],
+    "people_notes": ["user_id"],
+    "persona_corpus": ["source", "msg_id"],
+    "settings": ["key"],
+}
 
 
 async def test_upgrade_creates_all_tables(engine):
@@ -73,8 +78,14 @@ def test_postgres_ids_are_64_bit():  # Review Focus 5: SQLite integers are alway
     sql = postgres_table_ddl()
     assert "INTEGER" not in sql and " SERIAL" not in sql  # Postgres' 32-bit types
     assert sql.count("id BIGSERIAL") == sql.count("CREATE TABLE")  # every table's own id
-    for column in ("id BIGSERIAL", "chat_id BIGINT", "message_id BIGINT", "user_id BIGINT", "reply_to BIGINT",
-                   "msg_id BIGINT"):
+    for column in (
+        "id BIGSERIAL",
+        "chat_id BIGINT",
+        "message_id BIGINT",
+        "user_id BIGINT",
+        "reply_to BIGINT",
+        "msg_id BIGINT",
+    ):
         assert column in sql, column
 
 

@@ -1,4 +1,5 @@
 """Test doubles shared by several test modules."""
+
 import zlib
 from collections.abc import Sequence
 
@@ -88,8 +89,13 @@ class FakeBot:
         from aiogram.types import Chat, Message
 
         self.sent.append({"chat_id": chat_id, "text": text, **kwargs})
-        return Message(message_id=1000 + len(self.sent), date=datetime.now(UTC),
-                       chat=Chat(id=chat_id, type="supergroup"), from_user=self.user, text=text)
+        return Message(
+            message_id=1000 + len(self.sent),
+            date=datetime.now(UTC),
+            chat=Chat(id=chat_id, type="supergroup"),
+            from_user=self.user,
+            text=text,
+        )
 
 
 class FakeReplyService:
@@ -117,6 +123,13 @@ class FakeSender:
         from mimicbot.dto import ChatMessage
 
         self.sent.append((chat_id, text, reply_to))
-        return ChatMessage(message_id=1000 + len(self.sent), user_id=self.bot_id, name="MimicBot",
-                           username="mimic_test_bot", text=text, reply_to=reply_to,
-                           date=datetime.now(UTC), is_bot=True)
+        return ChatMessage(
+            message_id=1000 + len(self.sent),
+            user_id=self.bot_id,
+            name="MimicBot",
+            username="mimic_test_bot",
+            text=text,
+            reply_to=reply_to,
+            date=datetime.now(UTC),
+            is_bot=True,
+        )

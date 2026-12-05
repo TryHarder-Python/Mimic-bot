@@ -1,4 +1,5 @@
 """Handlers wired as in production: updates go through a Dispatcher with the real routers."""
+
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -49,14 +50,14 @@ def chat_service():
 
 
 def message(text, chat_id=GROUP_ID, chat_type="supergroup", user=MARKO, **kw):
-    return Message(message_id=10, date=datetime.now(UTC), chat=Chat(id=chat_id, type=chat_type),
-                   from_user=user, text=text, **kw)
+    return Message(
+        message_id=10, date=datetime.now(UTC), chat=Chat(id=chat_id, type=chat_type), from_user=user, text=text, **kw
+    )
 
 
 async def feed(msg, chat_service, bot=None):
     bot = bot or FakeBot()
-    result = await dp.feed_update(bot, Update(update_id=1, message=msg),
-                                  chat_service=chat_service, settings=SETTINGS)
+    result = await dp.feed_update(bot, Update(update_id=1, message=msg), chat_service=chat_service, settings=SETTINGS)
     return result, bot
 
 
@@ -130,11 +131,22 @@ async def test_real_chat_service_answers_through_telegram(uow):
     async def no_sleep(seconds):
         pass
 
-    policy = TriggerPolicy(bot_user_id=bot.id, bot_username="mimic_test_bot", namesake_id=1000002,
-                           name_pattern=build_name_pattern(["остап"]), random_chance=0.0,
-                           cooldown=timedelta(minutes=10))
-    service = ChatService(uow, SETTINGS, policy, FakeReplyService(["йо"]), RequestBudget(uow, 200, 140),
-                          TelegramSender(bot, sleep=no_sleep))
+    policy = TriggerPolicy(
+        bot_user_id=bot.id,
+        bot_username="mimic_test_bot",
+        namesake_id=1000002,
+        name_pattern=build_name_pattern(["остап"]),
+        random_chance=0.0,
+        cooldown=timedelta(minutes=10),
+    )
+    service = ChatService(
+        uow,
+        SETTINGS,
+        policy,
+        FakeReplyService(["йо"]),
+        RequestBudget(uow, 200, 140),
+        TelegramSender(bot, sleep=no_sleep),
+    )
     await feed(message("остап, ти тут?"), service, bot)
     assert [m["text"] for m in bot.sent] == ["йо"] and bot.sent[0]["reply_parameters"].message_id == 10
     async with uow() as u:

@@ -109,7 +109,7 @@ async def _prepare(
     if pending:
         embedder = FastEmbedder(settings.embedding_model, data_dir / "models")
         for start in range(0, len(pending), EMBED_BATCH):
-            batch = pending[start:start + EMBED_BATCH]
+            batch = pending[start : start + EMBED_BATCH]
             vectors = embedder.embed([e.context or e.reply for e in batch])
             async with uow() as u:
                 await u.corpus.set_vectors([(e.source, e.msg_id) for e in batch], vectors)
@@ -200,8 +200,7 @@ async def _notes(
         return
     samples = collect_samples(iter_export(args.export), todo, persona_id)
     batch = [
-        (uid, [name for name, _ in stats[uid].names.most_common(5)], samples[uid])
-        for uid in people if uid in todo
+        (uid, [name for name, _ in stats[uid].names.most_common(5)], samples[uid]) for uid in people if uid in todo
     ]
     minutes = len(batch) / settings.prepare_rpm
     print(f"      generating {len(batch)} notes at {settings.prepare_rpm}/min (~{minutes:.0f} min) …")

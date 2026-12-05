@@ -23,9 +23,7 @@ class Settings(BaseSettings):
     )
 
     # Telegram
-    bot_token: SecretStr | None = Field(
-        default=None, validation_alias=AliasChoices("bot_token", "telegram_bot_token")
-    )
+    bot_token: SecretStr | None = Field(default=None, validation_alias=AliasChoices("bot_token", "telegram_bot_token"))
     group_chat_id: int | None = None
     owner_user_id: int | None = None
 
@@ -71,6 +69,4 @@ class Settings(BaseSettings):
             missing.insert(0, "bot_token")
         if missing:
             env_names = ", ".join(name.upper() for name in missing)
-            raise ConfigError(
-                f"Missing required settings: {', '.join(missing)} (set {env_names} in .env)"
-            )
+            raise ConfigError(f"Missing required settings: {', '.join(missing)} (set {env_names} in .env)")

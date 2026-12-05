@@ -31,8 +31,7 @@ class AllowedChat(Filter):
         if chat.id not in self._ignored:
             self._ignored.add(chat.id)
             log.info(
-                "ignoring chat %s (%s): not GROUP_CHAT_ID / owner's private chat",
-                chat.id, chat.title or chat.type
+                "ignoring chat %s (%s): not GROUP_CHAT_ID / owner's private chat", chat.id, chat.title or chat.type
             )
         return False
 

@@ -17,19 +17,38 @@ BOT_ID = 99
 
 
 def make_service(uow, chance=0.0, parts=("йо",), now=None):
-    settings = Settings(_env_file=None, group_chat_id=GROUP, owner_user_id=OWNER,
-                        random_reply_chance=chance, llm_model="m-1", daily_request_budget=200)
-    policy = TriggerPolicy(bot_user_id=BOT_ID, bot_username="mimic_test_bot", namesake_id=1000002,
-                           name_pattern=build_name_pattern(["остап"]), random_chance=chance,
-                           cooldown=timedelta(minutes=10))
+    settings = Settings(
+        _env_file=None,
+        group_chat_id=GROUP,
+        owner_user_id=OWNER,
+        random_reply_chance=chance,
+        llm_model="m-1",
+        daily_request_budget=200,
+    )
+    policy = TriggerPolicy(
+        bot_user_id=BOT_ID,
+        bot_username="mimic_test_bot",
+        namesake_id=1000002,
+        name_pattern=build_name_pattern(["остап"]),
+        random_chance=chance,
+        cooldown=timedelta(minutes=10),
+    )
     extra = {"now": now} if now else {}
-    return ChatService(uow, settings, policy, FakeReplyService(parts), RequestBudget(uow, 200, 140),
-                       FakeSender(BOT_ID), **extra)
+    return ChatService(
+        uow, settings, policy, FakeReplyService(parts), RequestBudget(uow, 200, 140), FakeSender(BOT_ID), **extra
+    )
 
 
 def msg(text, message_id=1, user_id=1, name="Марко"):
-    return ChatMessage(message_id=message_id, user_id=user_id, name=name, username=None, text=text,
-                       reply_to=None, date=datetime.now(UTC))
+    return ChatMessage(
+        message_id=message_id,
+        user_id=user_id,
+        name=name,
+        username=None,
+        text=text,
+        reply_to=None,
+        date=datetime.now(UTC),
+    )
 
 
 async def handle(service, m, chat_id=GROUP, reply_to_user_id=None, private=False):
@@ -134,7 +153,13 @@ async def test_status(service):
     await service.set_enabled(False)
     status = await service.status()
     assert (status.enabled, status.model, status.chance, status.used, status.limit, status.stored) == (
-        False, "m-1", 0.0, 0, 200, 1)
+        False,
+        "m-1",
+        0.0,
+        0,
+        200,
+        1,
+    )
 
 
 async def test_empty_answer_sends_nothing(uow):

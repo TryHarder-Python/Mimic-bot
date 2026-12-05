@@ -23,8 +23,8 @@ async def test_coordinator_coalesces():
     c = ReplyCoordinator()
     first = asyncio.create_task(c.submit(cmsg(1), Trigger.NAME, run))
     await started.wait()
-    await c.submit(cmsg(2), Trigger.RANDOM, run)   # dropped
-    await c.submit(cmsg(3), Trigger.NAME, run)     # pending
+    await c.submit(cmsg(2), Trigger.RANDOM, run)  # dropped
+    await c.submit(cmsg(3), Trigger.NAME, run)  # pending
     await c.submit(cmsg(4), Trigger.MENTION, run)  # replaces m3
     release.set()
     await first

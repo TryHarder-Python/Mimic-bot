@@ -21,9 +21,7 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
     # SQLite assigns ids only to a column declared exactly `INTEGER PRIMARY KEY`; Postgres gets BIGINT.
-    id: Mapped[int] = mapped_column(
-        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, sort_order=-1
-    )
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, sort_order=-1)
 
     natural_key: ClassVar[tuple[str, ...]]
 

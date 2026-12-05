@@ -8,8 +8,7 @@ def main() -> None:
     from mimicbot.bot import app
     from mimicbot.config import ConfigError
 
-    logging.basicConfig(level=logging.INFO, stream=sys.stdout,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
         asyncio.run(app.run())
     except ConfigError as exc:

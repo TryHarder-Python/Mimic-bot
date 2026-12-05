@@ -55,5 +55,9 @@ async def test_key_formats_unchanged(repo, session):
     await repo.increment_budget(date(2026, 11, 18))
     await repo.set_profile("p")
     rows = dict((await session.execute(select(SettingModel.key, SettingModel.value))).all())
-    assert rows == {"enabled": "0", "last_bot_reply_at:-5": T.isoformat(),
-                    "budget:2026-11-18": "1", "persona_profile": "p"}
+    assert rows == {
+        "enabled": "0",
+        "last_bot_reply_at:-5": T.isoformat(),
+        "budget:2026-11-18": "1",
+        "persona_profile": "p",
+    }

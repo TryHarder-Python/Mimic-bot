@@ -38,9 +38,11 @@ def make_service(uow, tmp_path):
     def make(llm, retriever=None, limit=10, bot_user_id=None):
         settings = Settings(_env_file=None, data_dir=tmp_path, daily_request_budget=limit)
         budget = RequestBudget(uow, daily_limit=limit, random_limit=limit)
-        service = ReplyService(uow, retriever or FakeRetriever(), llm, budget, settings,
-                               today=lambda: TODAY, bot_user_id=bot_user_id)
+        service = ReplyService(
+            uow, retriever or FakeRetriever(), llm, budget, settings, today=lambda: TODAY, bot_user_id=bot_user_id
+        )
         return service, budget
+
     return make
 
 
@@ -59,8 +61,14 @@ async def test_generate_happy_path(uow, make_service):
 
 async def test_generate_reply_target_outside_window(uow, make_service):
     """The replied-to message is older than the context window: still found and named."""
-    await seed(uow, [msg(1, 1, "давно було"), *[msg(i, 2, f"m{i}") for i in range(2, 70)],
-                     msg(70, 2, "остап, пам'ятаєш?", reply_to=1)])
+    await seed(
+        uow,
+        [
+            msg(1, 1, "давно було"),
+            *[msg(i, 2, f"m{i}") for i in range(2, 70)],
+            msg(70, 2, "остап, пам'ятаєш?", reply_to=1),
+        ],
+    )
     llm = FakeLLM("ага")
     service, _ = make_service(llm)
     await service.generate(CHAT, msg(70, 2, "остап, пам'ятаєш?", reply_to=1), Trigger.NAME)

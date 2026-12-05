@@ -28,7 +28,5 @@ class NoteSqlAlchemyRepository(
     async def for_users(self, user_ids: Sequence[int]) -> dict[int, str]:
         if not user_ids:
             return {}
-        stmt = select(PeopleNoteModel.user_id, PeopleNoteModel.note).where(
-            PeopleNoteModel.user_id.in_(list(user_ids))
-        )
+        stmt = select(PeopleNoteModel.user_id, PeopleNoteModel.note).where(PeopleNoteModel.user_id.in_(list(user_ids)))
         return {user_id: note for user_id, note in await self.session.execute(stmt)}
