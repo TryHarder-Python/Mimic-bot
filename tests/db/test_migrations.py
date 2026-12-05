@@ -43,7 +43,8 @@ async def test_every_table_has_id_and_unique_natural_key(engine):
 async def test_upgrade_twice_is_a_noop(engine):
     await upgrade_to_head(engine)
     async with engine.connect() as conn:
-        assert (await conn.exec_driver_sql("SELECT version_num FROM alembic_version")).scalar() == "0001"
+        version = (await conn.exec_driver_sql("SELECT version_num FROM alembic_version")).scalar()
+    assert version == ScriptDirectory.from_config(alembic_config()).get_current_head()
 
 
 async def test_downgrade_drops_tables(engine):
@@ -53,19 +54,23 @@ async def test_downgrade_drops_tables(engine):
     assert names == {"alembic_version"}
 
 
-def postgres_upgrade_sql() -> str:
-    """The SQL all migrations, base to head, would run on Postgres (offline: no server needed)."""
+def postgres_table_ddl() -> str:
+    """The CREATE/ALTER TABLE statements of all migrations, base to head, as Postgres would get them
+    (offline: no server needed). Data statements are left out: their bound values may carry casts
+    like `::INTEGER`. A migration that reads the database (`op.get_bind()`, `sa.inspect`) can't run
+    offline, here or with `alembic upgrade --sql`: skip that part when `op.get_context().as_sql`."""
     buffer = io.StringIO()
     context = MigrationContext.configure(dialect_name="postgresql", opts={"as_sql": True, "output_buffer": buffer})
     head_to_base = ScriptDirectory.from_config(alembic_config()).walk_revisions()
     with Operations.context(context):
         for script in reversed(list(head_to_base)):
             script.module.upgrade()
-    return buffer.getvalue()
+    statements = (s.strip() for s in buffer.getvalue().split(";"))
+    return "\n".join(s for s in statements if s.startswith(("CREATE TABLE", "ALTER TABLE")))
 
 
 def test_postgres_ids_are_64_bit():  # Review Focus 5: SQLite integers are always 64-bit, Postgres INTEGER is not
-    sql = postgres_upgrade_sql()
+    sql = postgres_table_ddl()
     assert "INTEGER" not in sql and " SERIAL" not in sql  # Postgres' 32-bit types
     assert sql.count("id BIGSERIAL") == sql.count("CREATE TABLE")  # every table's own id
     for column in ("id BIGSERIAL", "chat_id BIGINT", "message_id BIGINT", "user_id BIGINT", "reply_to BIGINT",
