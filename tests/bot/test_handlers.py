@@ -19,11 +19,11 @@ from tests.fakes import FakeBot, FakeReplyService
 
 GROUP_ID = -1001
 OWNER = 7
-SETTINGS = Settings(_env_file=None, group_chat_id=GROUP_ID, owner_user_id=OWNER)
+SETTINGS = Settings(_env_file=None, group_chat_id=GROUP_ID, owner_user_id=OWNER, persona_name="Sam")
 MARKO = User(id=1, is_bot=False, first_name="Марко")
 OWNER_USER = User(id=OWNER, is_bot=False, first_name="Owner")
 STATUS = BotStatus(enabled=True, model="m-1", chance=0.05, used=3, limit=200, stored=42, context_replies=True)
-REFUSAL = "пшов нахуй"  # ignore_other_mimic_commands' answer to any /mimic_… command it doesn't run
+REFUSAL = "Nope."  # ignore_other_mimic_commands' answer to any /mimic_… command it doesn't run
 
 dp = Dispatcher()  # routers can be attached only once, so one dispatcher for the module
 dp.include_router(handlers.router)
@@ -86,7 +86,7 @@ async def test_admin_switches_off_and_on(chat_service):
     _, bot = await feed(message("/mimic_off", user=OWNER_USER), chat_service)
     await feed(message("/mimic_on", user=OWNER_USER), chat_service, bot)
     assert chat_service.enabled == [False, True]
-    assert replies(bot) == ["Остап мовчить ⛔", "Остап знову на зв'язку ✅"]
+    assert replies(bot) == ["Sam is quiet now ⛔", "Sam is back ✅"]
     assert chat_service.handled == []  # commands are not chat messages
 
 
@@ -155,5 +155,11 @@ async def test_real_chat_service_answers_through_telegram(uow):
 
 def test_status_text():
     text = status_text(STATUS)
-    assert "m-1" in text and "5%" in text and "3/200" in text and "42" in text and "увімкнено" in text
-    assert "Відповіді за контекстом: увімкнено" in text
+    assert text.splitlines() == [
+        "MimicBot: on ✅",
+        "Model: m-1",
+        "Random replies: 5%",
+        "LLM requests today: 3/200",
+        "Stored messages: 42",
+        "Context replies: on",
+    ]

@@ -16,7 +16,7 @@ def test_parse_sticker_without_text_key():  # Review Focus #2
         "media_type": "sticker",
         "sticker_emoji": "😂",
     }
-    assert parse_message(raw).text == "[стікер 😂]"
+    assert parse_message(raw).text == "[sticker 😂]"
 
 
 def test_parse_service_and_channel():
@@ -62,9 +62,9 @@ def test_parse_photo_caption_poll_and_document():
             "mime_type": "application/pdf",
         }
     )
-    assert photo.text == "[фото] дивіться"
-    assert poll.text == "[опитування: куди?]"
-    assert doc.text == "[файл]"
+    assert photo.text == "[photo] дивіться"
+    assert poll.text == "[poll: куди?]"
+    assert doc.text == "[file]"
 
 
 def test_parse_reply_date_and_user_id():
@@ -113,7 +113,7 @@ def test_parse_voice_and_unknown_media_type():
             "text": "о",
         }
     )
-    assert voice.text == "[голосове]" and weird.text == "[медіа] о"
+    assert voice.text == "[voice message]" and weird.text == "[media] о"
 
 
 def test_flatten_text_entities():

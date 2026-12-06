@@ -27,7 +27,7 @@ def test_corpus_uses_replied_message_as_context():
     entries = build_persona_corpus(iter_export(FIXTURE), PERSONA, "Sam", "export")
     assert len(entries) == 3 and entries[0].context.startswith(f"{USER1_NAME}:")
     assert entries[0].reply == "та я йду" and entries[0].source == "export" and entries[0].msg_id == 8
-    assert entries[1].context == f"{USER1_NAME}: [фото] дивіться що знайшов"
+    assert entries[1].context == f"{USER1_NAME}: [photo] дивіться що знайшов"
 
 
 def test_corpus_without_reply_uses_previous_messages():
@@ -41,8 +41,8 @@ def test_corpus_without_reply_uses_previous_messages():
 def test_corpus_skips_media_only_messages():
     now = datetime.now(UTC)
     msgs = [
-        ChatMessage(1, PERSONA, "S", None, "[стікер 😂]", None, now),
-        ChatMessage(2, PERSONA, "S", None, "[фото] глянь", None, now),
+        ChatMessage(1, PERSONA, "S", None, "[sticker 😂]", None, now),
+        ChatMessage(2, PERSONA, "S", None, "[photo] глянь", None, now),
     ]
     assert [e.msg_id for e in build_persona_corpus(msgs, PERSONA, "Sam", "export")] == [2]
 

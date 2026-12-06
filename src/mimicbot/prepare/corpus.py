@@ -6,7 +6,7 @@ from dataclasses import replace
 from mimicbot.dto import ChatMessage, CorpusEntry
 from mimicbot.llm.prompt import format_line
 
-_MEDIA_ONLY = re.compile(r"^\[[^\]]*\]$")  # "[стікер 😂]" — nothing the bot could say in text
+_MEDIA_ONLY = re.compile(r"^\[[^\]]*\]$")  # "[sticker 😂]" — nothing the bot could say in text
 
 
 def label_persona(msg: ChatMessage, persona_id: int, label: str) -> ChatMessage:

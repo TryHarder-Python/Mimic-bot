@@ -48,7 +48,7 @@ class ChatMessage:
     user_id: int | None  # None for channel / anonymous senders
     name: str
     username: str | None
-    text: str  # media already turned into placeholders like "[фото]"
+    text: str  # media already turned into placeholders like "[photo]"
     reply_to: int | None
     date: datetime
     is_bot: bool = False
