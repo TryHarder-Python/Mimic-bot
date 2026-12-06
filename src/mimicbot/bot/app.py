@@ -59,8 +59,8 @@ async def _run_bot(settings: Settings, uow: UnitOfWorkFactory) -> None:
         policy = TriggerPolicy(
             bot_user_id=me.id,
             bot_username=me.username,
-            namesake_id=settings.namesake_user_id,
-            name_pattern=build_name_pattern(settings.persona_names),
+            namesake_ids=frozenset(settings.namesake_user_ids),
+            name_pattern=build_name_pattern(settings.persona().names),
             random_chance=settings.random_reply_chance,
             cooldown=timedelta(minutes=settings.cooldown_minutes),
             context_window=timedelta(minutes=settings.context_window_minutes) if settings.context_replies else None,

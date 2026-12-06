@@ -134,7 +134,7 @@ async def test_real_chat_service_answers_through_telegram(uow):
     policy = TriggerPolicy(
         bot_user_id=bot.id,
         bot_username="mimic_test_bot",
-        namesake_id=1000002,
+        namesake_ids=frozenset({1000002}),
         name_pattern=build_name_pattern(["остап"]),
         random_chance=0.0,
         cooldown=timedelta(minutes=10),

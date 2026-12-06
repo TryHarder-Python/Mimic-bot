@@ -9,8 +9,8 @@ NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 P = TriggerPolicy(
     bot_user_id=99,
     bot_username="mimic_test_bot",
-    namesake_id=1000002,
-    name_pattern=build_name_pattern(["остап", "остап", "остап", "ostap"]),
+    namesake_ids=frozenset({1000002}),
+    name_pattern=build_name_pattern(["остап", "ostap"]),
     random_chance=0.01,
     cooldown=timedelta(minutes=10),
 )
@@ -32,6 +32,20 @@ def test_no_false_name(text):
 
 def test_name_ignored_when_replying_to_namesake():
     assert P.detect(inp("остап", reply_to=1000002), NOW, None, rng=lambda: 1.0) is None
+
+
+def test_empty_stems_never_match():
+    assert build_name_pattern([]).search("hello ostap") is None
+
+
+def test_stems_are_escaped():
+    p = build_name_pattern(["jo.", "mary-jane"])
+    assert p.search("hey mary-jane!") and not p.search("joe")
+
+
+def test_without_namesakes_a_name_in_any_reply_wakes():
+    p = replace(P, namesake_ids=frozenset())
+    assert p.detect(inp("остап", reply_to=1000002), NOW, None, rng=lambda: 1.0) is Trigger.NAME
 
 
 def test_priority():

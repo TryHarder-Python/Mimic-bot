@@ -17,7 +17,7 @@ class Trigger(StrEnum):
     REPLY_TO_BOT = "reply_to_bot"
     MENTION = "mention"
     NAME = "name"
-    CONTEXT = "context"  # soon after the bot spoke; the model decides if it is aimed at Ostap
+    CONTEXT = "context"  # soon after the bot spoke; the model decides if it is aimed at the persona
     RANDOM = "random"
 
     @property
@@ -43,8 +43,14 @@ class TriggerInput:
     from_user_id: int | None = None  # None for channel posts and anonymous admins
 
 
+_NEVER = re.compile(r"(?!)")
+
+
 def build_name_pattern(stems: Sequence[str]) -> re.Pattern:
-    """Stems must start a word; any ending is allowed (остапа, остапу, остапчик…)."""
+    """Stems must start a word; any ending is allowed ("sam" matches "Sammy"). No stems:
+    a pattern that never matches (an empty alternation would match every message)."""
+    if not stems:
+        return _NEVER
     alternatives = "|".join(re.escape(s) for s in stems)
     return re.compile(rf"(?<!\w)({alternatives})\w*", re.IGNORECASE)
 
@@ -53,7 +59,7 @@ def build_name_pattern(stems: Sequence[str]) -> re.Pattern:
 class TriggerPolicy:
     bot_user_id: int
     bot_username: str | None
-    namesake_id: int
+    namesake_ids: frozenset[int]  # members with the persona's name
     name_pattern: re.Pattern
     random_chance: float
     cooldown: timedelta
@@ -75,8 +81,8 @@ class TriggerPolicy:
             return Trigger.REPLY_TO_BOT
         if self.mentions_bot(inp.text):
             return Trigger.MENTION
-        # "Ostap 2" is a different person: talking to him by name is not talking to us.
-        if self.name_pattern.search(inp.text) and inp.reply_to_user_id != self.namesake_id:
+        # A namesake is a different person: talking to them by name is not talking to us.
+        if self.name_pattern.search(inp.text) and inp.reply_to_user_id not in self.namesake_ids:
             return Trigger.NAME
         if self._is_context_candidate(inp, now, last_bot_reply_at):
             return Trigger.CONTEXT

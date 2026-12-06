@@ -30,7 +30,7 @@ def make_service(uow, chance=0.0, parts=("йо",), now=None, context=False, chec
     policy = TriggerPolicy(
         bot_user_id=BOT_ID,
         bot_username="mimic_test_bot",
-        namesake_id=1000002,
+        namesake_ids=frozenset({1000002}),
         name_pattern=build_name_pattern(["остап"]),
         random_chance=chance,
         cooldown=timedelta(minutes=10),
