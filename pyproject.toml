@@ -1,7 +1,7 @@
 [project]
 name = "mimicbot"
 version = "0.1.0"
-description = "Telegram bot that talks like Ostap"
+description = "Telegram bot that imitates a member of a group chat"
 readme = "README.md"
 authors = [
     { name = "Gleb", email = "79015892+TryHarder-Python@users.noreply.github.com" }
