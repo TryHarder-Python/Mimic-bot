@@ -1,7 +1,6 @@
 import asyncio
 import logging
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from mimicbot.config import Settings
@@ -9,7 +8,7 @@ from mimicbot.db.unit_of_work import UnitOfWorkFactory
 from mimicbot.dto import ChatMessage, CorpusEntry
 from mimicbot.llm.client import LLMClient, LLMError
 from mimicbot.llm.persona import load_facts, load_profile
-from mimicbot.llm.prompt import build_messages, format_line, split_reply
+from mimicbot.llm.prompt import build_messages, prompt_line, split_reply
 from mimicbot.services.budget import RequestBudget
 from mimicbot.services.retriever import Retriever
 from mimicbot.services.triggers import Trigger
@@ -17,7 +16,6 @@ from mimicbot.services.triggers import Trigger
 log = logging.getLogger(__name__)
 
 MAX_NOTES = 15
-PERSONA_LABEL = "Ostap"  # how the bot's own past messages are shown to the model
 
 
 class ReplyService:
@@ -64,8 +62,7 @@ class ReplyService:
             return by_id.get(message_id) if message_id is not None else None
 
         def line(m: ChatMessage) -> str:
-            target = lookup(m.reply_to)
-            return format_line(self._display(m), self._display(target).name if target else None)
+            return prompt_line(m, lookup(m.reply_to), self.bot_user_id)
 
         history = [line(m) for m in window if m.message_id != msg.message_id]
         examples = await self._examples(self._query(msg, window, lookup))
@@ -88,11 +85,6 @@ class ReplyService:
         if not parts:
             log.info("LLM returned no usable text, staying silent")
         return parts
-
-    def _display(self, m: ChatMessage) -> ChatMessage:
-        if self.bot_user_id is not None and m.user_id == self.bot_user_id:
-            return replace(m, name=PERSONA_LABEL, username=None)
-        return m
 
     def _note_order(
         self,

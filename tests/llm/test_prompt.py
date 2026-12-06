@@ -3,7 +3,14 @@ from datetime import UTC, datetime
 import pytest
 
 from mimicbot.dto import ChatMessage, CorpusEntry
-from mimicbot.llm.prompt import build_messages, format_line, split_reply
+from mimicbot.llm.prompt import (
+    build_address_check_messages,
+    build_messages,
+    format_line,
+    is_yes,
+    prompt_line,
+    split_reply,
+)
 
 
 def test_build_messages_sections_in_order():
@@ -54,3 +61,38 @@ def test_format_line_reply_and_truncate():
 def test_format_line_plain_and_single_line():
     m = ChatMessage(1, 5, "Марко", None, "раз\nдва", None, datetime.now(UTC))
     assert format_line(m) == "Марко: раз два"
+
+
+T = datetime(2026, 12, 6, 11, 5, tzinfo=UTC)
+
+
+def test_prompt_line_shows_bot_as_persona():
+    bot = ChatMessage(5, 99, "MimicBot", "mimic_test_bot", "та я норм", None, T, is_bot=True)
+    user = ChatMessage(6, 1, "Зоряна", None, "ну ок", 5, T)
+    assert prompt_line(bot, None, 99) == "Ostap: та я норм"
+    assert prompt_line(user, bot, 99) == "Зоряна → Ostap: ну ок"
+    assert prompt_line(bot, None, None) == "MimicBot (@mimic_test_bot): та я норм"
+
+
+def test_address_check_messages():
+    msgs = build_address_check_messages(["Ostap: та я норм", "Myroslava M: Сука"], "Myroslava M")
+    assert [m["role"] for m in msgs] == ["system", "user"]
+    system, user = msgs[0]["content"], msgs[1]["content"]
+    assert "YES or NO" in system and "Ostap" in system
+    assert "Ostap: та я норм\nMyroslava M: Сука" in user and "Myroslava M" in user.splitlines()[-1]
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("YES", True),
+        ("yes.", True),
+        (" Yes, to him", True),
+        ("NO", False),
+        ("", False),
+        ("не знаю", False),
+        ("YESNO", False),
+    ],
+)
+def test_is_yes(text, expected):
+    assert is_yes(text) is expected

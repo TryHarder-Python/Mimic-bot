@@ -25,6 +25,11 @@ async def test_recent_order_and_limit(repo):
     assert await repo.count(-1) == 5 and await repo.count(-2) == 0
 
 
+async def test_recent_up_to(repo):
+    await repo.add_many(-1, [msg(i) for i in range(1, 6)])
+    assert [m.message_id for m in await repo.recent(-1, 2, up_to=3)] == [2, 3]
+
+
 async def test_roundtrip_keeps_fields(repo):
     original = ChatMessage(7, 99, "Бот", "mimic_bot", "йо", 3, T0, is_bot=True)
     await repo.add(-1, original)

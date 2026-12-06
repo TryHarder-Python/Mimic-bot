@@ -39,13 +39,11 @@ class MessageSqlAlchemyRepository(
     async def add_many(self, chat_id: int, msgs: Iterable[ChatMessage]) -> None:
         await self._upsert([_row(chat_id, m) for m in msgs], _UPDATE_COLUMNS)
 
-    async def recent(self, chat_id: int, limit: int) -> list[ChatMessage]:
-        stmt = (
-            select(MessageModel)
-            .where(MessageModel.chat_id == chat_id)
-            .order_by(MessageModel.message_id.desc())
-            .limit(limit)
-        )
+    async def recent(self, chat_id: int, limit: int, up_to: int | None = None) -> list[ChatMessage]:
+        stmt = select(MessageModel).where(MessageModel.chat_id == chat_id)
+        if up_to is not None:
+            stmt = stmt.where(MessageModel.message_id <= up_to)
+        stmt = stmt.order_by(MessageModel.message_id.desc()).limit(limit)
         rows = (await self.session.scalars(stmt)).all()
         return [row.to_dto() for row in reversed(rows)]
 

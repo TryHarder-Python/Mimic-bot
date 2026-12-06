@@ -15,8 +15,9 @@ class MessageRepository(ABC):
     async def add_many(self, chat_id: int, msgs: Iterable[ChatMessage]) -> None: ...
 
     @abstractmethod
-    async def recent(self, chat_id: int, limit: int) -> list[ChatMessage]:
-        """The last `limit` messages of the chat, oldest first."""
+    async def recent(self, chat_id: int, limit: int, up_to: int | None = None) -> list[ChatMessage]:
+        """The last `limit` messages of the chat, oldest first; with `up_to`, the last ones
+        with `message_id <= up_to`."""
 
     @abstractmethod
     async def get(self, chat_id: int, message_id: int) -> ChatMessage | None: ...

@@ -1,5 +1,6 @@
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 
 from mimicbot.dto import ChatMessage, CorpusEntry
 from mimicbot.llm.persona import GUARDRAILS
@@ -17,6 +18,16 @@ from the profile and the examples.
 
 NO_FACTS = "Known facts: none — stay vague about your real life."
 
+PERSONA_LABEL = "Ostap"  # how the bot's own messages are shown to the model
+
+ADDRESS_CHECK = """\
+You read a Telegram group chat. Ostap (Остап) is one of its members; his messages are labelled "Ostap".
+Decide whether the latest message from {sender} is aimed at Ostap: talking to him, answering or \
+reacting to what he said, insulting, teasing or asking him. Several messages {sender} sent in a row \
+count as one.
+Answer NO if it is aimed at someone else, or if they are talking about Ostap to other people.
+Answer with exactly one word: YES or NO."""
+
 
 def format_line(msg: ChatMessage, reply_to_name: str | None = None, max_len: int = 500) -> str:
     """One prompt line: `Name (@user) → ReplyName: text`. Whitespace is collapsed so
@@ -28,6 +39,17 @@ def format_line(msg: ChatMessage, reply_to_name: str | None = None, max_len: int
     if len(text) > max_len:
         text = text[:max_len] + "…"
     return f"{speaker}: {text}"
+
+
+def prompt_line(msg: ChatMessage, reply_target: ChatMessage | None, bot_user_id: int | None) -> str:
+    """`format_line` with the bot's own messages (and replies to them) shown as Ostap."""
+
+    def shown(m: ChatMessage) -> ChatMessage:
+        if bot_user_id is not None and m.user_id == bot_user_id:
+            return replace(m, name=PERSONA_LABEL, username=None)
+        return m
+
+    return format_line(shown(msg), shown(reply_target).name if reply_target else None)
 
 
 def build_messages(
@@ -63,6 +85,21 @@ def build_messages(
         {"role": "system", "content": system},
         {"role": "user", "content": "\n\n".join(sections)},
     ]
+
+
+def build_address_check_messages(history: Sequence[str], sender_name: str) -> list[dict[str, str]]:
+    """The yes/no question "is the latest message from `sender_name` aimed at Ostap?"."""
+    chat = "## Chat (oldest first)\n" + "\n".join(history)
+    return [
+        {"role": "system", "content": ADDRESS_CHECK.format(sender=sender_name)},
+        {"role": "user", "content": f"{chat}\n\nIs the latest message from {sender_name} aimed at Ostap?"},
+    ]
+
+
+def is_yes(text: str) -> bool:
+    """The check's answer: its first word is YES (any case, trailing punctuation allowed)."""
+    words = (text or "").split()
+    return bool(words) and words[0].strip(".,!:;").upper() == "YES"
 
 
 _SPEAKER_PREFIX = re.compile(r"^(ostap|остап|остап|а)\s*:\s*", re.IGNORECASE)
