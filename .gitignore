@@ -7,6 +7,10 @@ data/
 # Secrets
 .env
 
+# Local design notes and agent workspaces (not published)
+docs/superpowers/
+.superpowers/
+
 # Python / tooling
 .venv/
 __pycache__/
