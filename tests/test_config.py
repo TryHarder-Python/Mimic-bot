@@ -1,13 +1,12 @@
 import pytest
 from pydantic import ValidationError
 
-from mimicbot.config import Settings
+from mimicbot.config import ConfigError, Settings
+from mimicbot.dto import Persona
 
 
 def test_defaults(monkeypatch):
     s = Settings(_env_file=None)
-    assert s.persona_user_id == 1000001
-    assert s.namesake_user_id == 1000002
     assert s.random_reply_chance == 0.01 and s.cooldown_minutes == 10
     assert s.daily_request_budget == 200 and s.examples_k == 8 and s.context_messages == 60
     assert s.random_reply_budget == 140
@@ -22,6 +21,40 @@ def test_defaults(monkeypatch):
 def test_persona_names_comma_list(monkeypatch):
     monkeypatch.setenv("PERSONA_NAMES", "остап, остапчик ,ostap")
     assert Settings(_env_file=None).persona_names == ["остап", "остапчик", "ostap"]
+
+
+def test_persona_defaults_unset():
+    s = Settings(_env_file=None)
+    assert s.persona_user_id is None and s.persona_name is None
+    assert s.persona_names == [] and s.namesake_user_ids == [] and s.chat_language == "English"
+
+
+def test_lists_split_from_env(monkeypatch):
+    monkeypatch.setenv("PERSONA_NAMES", " sam , семен,")
+    monkeypatch.setenv("NAMESAKE_USER_IDS", "1000002, 1000003")
+    s = Settings(_env_file=None)
+    assert s.persona_names == ["sam", "семен"] and s.namesake_user_ids == [1000002, 1000003]
+
+
+def test_persona_stems_fall_back_to_name():
+    assert Settings(_env_file=None, persona_name="Sam").persona() == Persona("Sam", "English", ("Sam",))
+
+
+def test_persona_uses_stems_and_language():
+    s = Settings(_env_file=None, persona_name="Sam", persona_names=["sam", "семен"], chat_language="Polish")
+    assert s.persona() == Persona("Sam", "Polish", ("sam", "семен"))
+
+
+def test_persona_needs_a_name():
+    with pytest.raises(ConfigError, match="PERSONA_NAME"):
+        Settings(_env_file=None).persona()
+
+
+def test_bot_and_prepare_need_the_persona():
+    s = Settings(_env_file=None, bot_token="t", group_chat_id=-1, owner_user_id=1)
+    for check in (s.require_bot, s.require_prepare):
+        with pytest.raises(ConfigError, match="PERSONA_USER_ID, PERSONA_NAME"):
+            check()
 
 
 def test_require_bot_lists_missing():

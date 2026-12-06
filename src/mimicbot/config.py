@@ -4,11 +4,14 @@ from typing import Annotated, Any
 from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from mimicbot.dto.persona import Persona
+
 # Repo-root .env, so the bot finds it no matter which directory it is started from.
 # Inside Docker the file does not exist; docker compose passes the values as env vars.
 ENV_PATH = Path(__file__).resolve().parent.parent.parent / ".env"
 
-REQUIRED_FOR_BOT = ("bot_token", "group_chat_id", "owner_user_id")
+REQUIRED_FOR_PERSONA = ("persona_user_id", "persona_name")
+REQUIRED_FOR_BOT = ("bot_token", "group_chat_id", "owner_user_id", *REQUIRED_FOR_PERSONA)
 
 
 class ConfigError(ValueError):
@@ -27,10 +30,12 @@ class Settings(BaseSettings):
     group_chat_id: int | None = None
     owner_user_id: int | None = None
 
-    # Who is who
-    persona_user_id: int = 1000001
-    namesake_user_id: int = 1000002  # "Ostap 2" — a different person
-    persona_names: Annotated[list[str], NoDecode] = ["остап", "остап", "остап", "ostap"]
+    # Who the bot imitates (see .env.example)
+    persona_user_id: int | None = None  # their Telegram user id
+    persona_name: str | None = None  # how prompts call them
+    persona_names: Annotated[list[str], NoDecode] = []  # name stems that wake the bot; empty = persona_name
+    namesake_user_ids: Annotated[list[int], NoDecode] = []  # others with the same name: replies to them don't count
+    chat_language: str = "English"
 
     # LLM (any OpenAI-compatible endpoint)
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -59,19 +64,31 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
     prepare_rpm: int = 5
 
-    @field_validator("persona_names", mode="before")
+    @field_validator("persona_names", "namesake_user_ids", mode="before")
     @classmethod
-    def _split_names(cls, value: Any) -> Any:
+    def _split_list(cls, value: Any) -> Any:
         if isinstance(value, str):
             value = value.split(",")
         if isinstance(value, list):
             return [str(v).strip() for v in value if str(v).strip()]
         return value
 
+    def persona(self) -> Persona:
+        if not self.persona_name:
+            raise ConfigError("Missing required setting: persona_name (set PERSONA_NAME in .env)")
+        return Persona(self.persona_name, self.chat_language, tuple(self.persona_names or [self.persona_name]))
+
     def require_bot(self) -> None:
         missing = [name for name in REQUIRED_FOR_BOT if getattr(self, name) is None]
         if self.bot_token is not None and not self.bot_token.get_secret_value():
             missing.insert(0, "bot_token")
+        self._require(missing)
+
+    def require_prepare(self) -> None:
+        self._require([name for name in REQUIRED_FOR_PERSONA if getattr(self, name) is None])
+
+    @staticmethod
+    def _require(missing: list[str]) -> None:
         if missing:
             env_names = ", ".join(name.upper() for name in missing)
             raise ConfigError(f"Missing required settings: {', '.join(missing)} (set {env_names} in .env)")
