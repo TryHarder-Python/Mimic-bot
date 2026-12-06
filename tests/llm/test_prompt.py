@@ -92,6 +92,10 @@ def test_address_check_messages():
         ("", False),
         ("не знаю", False),
         ("YESNO", False),
+        ("**YES**", True),
+        ('"YES"', True),
+        ("«Yes»", True),
+        ("`yes`", True),
     ],
 )
 def test_is_yes(text, expected):

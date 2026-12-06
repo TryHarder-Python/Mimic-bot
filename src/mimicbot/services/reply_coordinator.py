@@ -1,3 +1,4 @@
+import itertools
 import logging
 from collections.abc import Awaitable, Callable
 
@@ -13,11 +14,13 @@ Job = tuple[ChatMessage, Trigger, Callable[[ChatMessage, Trigger], Awaitable[Non
 class ReplyCoordinator:
     """At most one reply in flight. While busy, each queue slot (direct triggers, context
     replies) keeps its latest job, replacing an older one; random triggers are dropped.
-    When the running job ends, the pending direct job runs first, then the context one."""
+    When the running job ends, the pending job submitted first runs next, so a stream of
+    direct triggers cannot starve a waiting context job."""
 
     def __init__(self) -> None:
         self._busy = False
-        self._pending: dict[QueueSlot, Job] = {}
+        self._order = itertools.count()
+        self._pending: dict[QueueSlot, tuple[int, Job]] = {}  # slot → (submission number, job)
 
     async def submit(
         self,
@@ -27,7 +30,9 @@ class ReplyCoordinator:
     ) -> None:
         if self._busy:
             if (slot := trigger.queue_slot) is not None:
-                self._pending[slot] = (msg, trigger, run)
+                if slot in self._pending:
+                    log.info("pending %s job for message %s replaced", slot, self._pending[slot][1][0].message_id)
+                self._pending[slot] = (next(self._order), (msg, trigger, run))
             return
         self._busy = True
         try:
@@ -43,7 +48,7 @@ class ReplyCoordinator:
             self._busy = False
 
     def _next(self) -> Job | None:
-        for slot in (QueueSlot.DIRECT, QueueSlot.CONTEXT):
-            if (job := self._pending.pop(slot, None)) is not None:
-                return job
-        return None
+        if not self._pending:
+            return None
+        oldest = min(self._pending, key=lambda slot: self._pending[slot][0])
+        return self._pending.pop(oldest)[1]

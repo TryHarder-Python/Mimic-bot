@@ -346,3 +346,28 @@ async def test_burst_wait_holds_no_write_transaction(uow):  # Review Focus 1
 async def test_status_shows_context_replies(uow):
     service = make_service(uow, context=True, check=FakeAddressCheck())
     assert (await service.status()).context_replies is True
+
+
+async def test_switched_off_during_the_burst_wait_sends_nothing(uow):
+    gate, check = Gate(), FakeAddressCheck(True)
+    service = make_service(uow, context=True, check=check, sleep=gate)
+    await bot_spoke(uow)
+    burst = asyncio.create_task(handle(service, myroslava("Сука", 1)))
+    await gate.wait_for(1)
+    await service.set_enabled(False)
+    gate.open()
+    await burst
+    assert check.calls == [] and service.sender.sent == []
+
+
+async def test_reply_to_someone_else_does_not_join_the_burst(uow):
+    gate, check = Gate(), FakeAddressCheck(True)
+    service = make_service(uow, context=True, check=check, sleep=gate)
+    await bot_spoke(uow)
+    burst = asyncio.create_task(handle(service, myroslava("Сука", 1)))
+    await gate.wait_for(1)
+    other = asyncio.create_task(handle(service, myroslava("а ти не втручайся", 2), reply_to_user_id=6))
+    await until(lambda: other.done() or len(gate.seconds) == 2)
+    gate.open()
+    await asyncio.gather(burst, other)
+    assert check.calls == [(GROUP, 1)] and service.sender.sent == [(GROUP, "йо", 1)]

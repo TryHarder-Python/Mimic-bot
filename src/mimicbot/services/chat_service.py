@@ -132,7 +132,8 @@ class ChatService:
             from_user_id=msg.user_id,
         )
         trigger = self.policy.detect(inp, self.now(), last_reply_at)
-        if trigger is None and (chat_id, msg.user_id) in self._bursts:
+        continues_burst = (chat_id, msg.user_id) in self._bursts and reply_to_user_id in (None, msg.user_id)
+        if trigger is None and continues_burst:
             return Trigger.CONTEXT  # a started burst goes on even after the window closed
         return trigger
 
@@ -156,6 +157,11 @@ class ChatService:
         the burst started, or the model says it is not aimed at Ostap."""
         if self._answered.get((chat_id, msg.user_id), -1) > started:
             log.info("context burst from %s skipped: already answered", msg.name)
+            return
+        async with self.uow() as uow:  # /mimic_off may have come while the burst was waiting
+            enabled = await uow.state.is_enabled()
+        if not enabled:
+            log.info("context burst from %s dropped: bot switched off", msg.name)
             return
         if not await self.address_check.is_addressed(chat_id, msg):
             return

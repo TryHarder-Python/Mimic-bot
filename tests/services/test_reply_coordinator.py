@@ -75,8 +75,25 @@ async def test_context_waits_in_its_own_slot():
         (5, Trigger.CONTEXT),  # replaces m2
         (6, Trigger.MENTION),  # replaces m3
     )
-    assert ran == [1, 6, 5]
+    assert ran == [1, 5, 6]  # the older pending job first
 
 
 async def test_context_runs_when_no_direct_job_is_pending():
     assert await run_while_busy((2, Trigger.CONTEXT)) == [1, 2]
+
+
+async def test_direct_stream_does_not_starve_context():
+    """A new direct trigger during every job must not keep a waiting context job from running."""
+    ran = []
+    c = ReplyCoordinator()
+
+    async def run(m, t):
+        ran.append(m.message_id)
+        if m.message_id == 1:
+            await c.submit(cmsg(2), Trigger.CONTEXT, run)
+            await c.submit(cmsg(3), Trigger.NAME, run)
+        elif m.message_id == 3:
+            await c.submit(cmsg(4), Trigger.NAME, run)
+
+    await c.submit(cmsg(1), Trigger.NAME, run)
+    assert ran == [1, 2, 3, 4]

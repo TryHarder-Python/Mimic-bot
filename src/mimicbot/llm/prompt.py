@@ -97,9 +97,10 @@ def build_address_check_messages(history: Sequence[str], sender_name: str) -> li
 
 
 def is_yes(text: str) -> bool:
-    """The check's answer: its first word is YES (any case, trailing punctuation allowed)."""
+    """The check's answer: its first word is YES (any case; punctuation, quotes and markdown
+    around it allowed)."""
     words = (text or "").split()
-    return bool(words) and words[0].strip(".,!:;").upper() == "YES"
+    return bool(words) and words[0].strip(".,!:;*`'\"«»“”").upper() == "YES"
 
 
 _SPEAKER_PREFIX = re.compile(r"^(ostap|остап|остап|а)\s*:\s*", re.IGNORECASE)
