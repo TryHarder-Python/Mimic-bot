@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     daily_request_budget: int = 200
     random_reply_budget: int = 140  # requests/day random replies may use; direct triggers get the rest
     cooldown_minutes: int = 10
-    # Context replies: a message soon after the bot spoke may be aimed at Ostap without a reply,
+    # Context replies: a message soon after the bot spoke may be aimed at the persona without a reply,
     # @mention or name; the model is asked first. Off unless switched on.
     context_replies: bool = False
     context_window_minutes: int = Field(3, ge=1)  # how long after the bot's last message

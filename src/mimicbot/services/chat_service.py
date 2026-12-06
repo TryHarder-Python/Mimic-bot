@@ -30,7 +30,7 @@ class Sender(Protocol):
 
 @dataclass
 class _Burst:
-    """Messages one person sends in a row that may be aimed at Ostap (context replies)."""
+    """Messages one person sends in a row that may be aimed at the persona (context replies)."""
 
     generation: int  # bumped by each message; a waiter whose number is stale gives up
     started: int  # tick when the first message arrived
@@ -67,7 +67,7 @@ class ChatService:
     async def handle_message(
         self, chat_id: int, msg: ChatMessage, *, reply_to_user_id: int | None, private: bool
     ) -> None:
-        """Store the message, then answer it if it triggers Ostap. `reply_to_user_id` is the
+        """Store the message, then answer it if it triggers the bot. `reply_to_user_id` is the
         author of the message `msg` replies to; `private` means the owner's private chat."""
         if not msg.text:  # joins, pins and other service events
             return
@@ -154,7 +154,7 @@ class ChatService:
 
     async def _reply_to_burst(self, chat_id: int, started: int, msg: ChatMessage, trigger: Trigger) -> None:
         """Answer the last message of a burst, unless the bot already answered this sender after
-        the burst started, or the model says it is not aimed at Ostap."""
+        the burst started, or the model says it is not aimed at the persona."""
         if self._answered.get((chat_id, msg.user_id), -1) > started:
             log.info("context burst from %s skipped: already answered", msg.name)
             return

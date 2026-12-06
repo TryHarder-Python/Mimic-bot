@@ -6,7 +6,7 @@ from mimicbot.llm.embeddings import Embedder, top_k
 
 
 class Retriever:
-    """Finds Ostap's past answers to situations similar to the current one. The corpus is
+    """Finds the persona's past answers to situations similar to the current one. The corpus is
     loaded once by `reload()`; `search` runs in a worker thread and never touches the DB."""
 
     def __init__(self, uow: UnitOfWorkFactory, embedder: Embedder) -> None:

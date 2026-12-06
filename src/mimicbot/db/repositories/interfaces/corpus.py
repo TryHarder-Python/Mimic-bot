@@ -7,7 +7,7 @@ from mimicbot.dto import CorpusEntry
 
 
 class CorpusRepository(ABC):
-    """Ostap's past answers with their context, keyed by (source, msg_id), plus embeddings."""
+    """The persona's past answers with their context, keyed by (source, msg_id), plus embeddings."""
 
     @abstractmethod
     async def add_entries(self, entries: Iterable[CorpusEntry]) -> int:

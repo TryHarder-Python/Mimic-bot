@@ -6,7 +6,7 @@ from mimicbot.services.triggers import Trigger
 
 class RequestBudget:
     """Daily LLM request counter. Random replies stop after `random_limit` requests, so direct
-    questions to Ostap still get answers late in the day from the rest of `daily_limit`."""
+    questions to the persona still get answers late in the day from the rest of `daily_limit`."""
 
     def __init__(self, uow: UnitOfWorkFactory, daily_limit: int, random_limit: int) -> None:
         self.uow = uow

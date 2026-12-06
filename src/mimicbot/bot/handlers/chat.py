@@ -1,5 +1,5 @@
 """Every other message in an allowed chat: translated to a ChatMessage and handed to
-ChatService, which stores it and decides whether Ostap answers."""
+ChatService, which stores it and decides whether the bot answers."""
 
 from aiogram import Router
 from aiogram.enums import ChatType
