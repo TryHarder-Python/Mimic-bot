@@ -3,6 +3,7 @@ import logging
 from collections.abc import Sequence
 
 from mimicbot.db.unit_of_work import UnitOfWorkFactory
+from mimicbot.dto import Persona
 from mimicbot.llm.client import LLMClient, LLMError
 
 log = logging.getLogger(__name__)
@@ -10,21 +11,21 @@ log = logging.getLogger(__name__)
 MAX_CONSECUTIVE_FAILURES = 5  # probably out of daily quota: stop, re-run later resumes
 
 PROFILE_PROMPT = """\
-Below are all messages written by Ostap, a member of a Ukrainian friends' Telegram group, one per \
-line. Write a style profile that lets someone imitate him convincingly. Use Markdown with these \
+Below are all messages written by {name}, a member of a friends' Telegram group, one per line. \
+Write a style profile that lets someone imitate them convincingly. Use Markdown with these \
 sections: Tone, Vocabulary and slang, Typical length, Casing and punctuation, Emoji, Topics, \
-Attitudes, How he addresses people. In every section quote several of his real phrases verbatim. \
-Describe only what the messages show; do not invent facts about his life. Output only the profile.
+Attitudes, How they address people. In every section quote several of their real phrases verbatim. \
+Describe only what the messages show; do not invent facts about their life. Output only the profile.
 
-Ostap's messages:
+{name}'s messages:
 """
 
 NOTE_PROMPT = """\
-You are helping Ostap, a member of a Ukrainian friends' Telegram group, remember who another \
-member is. Below are that member's display names and some of their messages, including \
-exchanges with Ostap (lines with "Ostap"). Write a short note in Ukrainian, 2-4 sentences: how \
-people call them (names, nicknames), what they usually talk about, how they get along with Ostap, \
-running jokes. Use only what the messages support. Output only the note.
+You are helping {name}, a member of a friends' Telegram group, remember who another member is. \
+Below are that member's display names and some of their messages, including exchanges with {name} \
+(lines with "{name}"). Write a short note in {language}, 2-4 sentences: how people call them (names, \
+nicknames), what they usually talk about, how they get along with {name}, running jokes. Use only \
+what the messages support. Output only the note.
 
 Display names: {names}
 
@@ -32,8 +33,8 @@ Messages:
 {samples}"""
 
 
-async def generate_profile(llm: LLMClient, persona_texts: Sequence[str]) -> str:
-    text = PROFILE_PROMPT + "\n".join(t.replace("\n", " ") for t in persona_texts)
+async def generate_profile(llm: LLMClient, persona: Persona, persona_texts: Sequence[str]) -> str:
+    text = PROFILE_PROMPT.format(name=persona.name) + "\n".join(t.replace("\n", " ") for t in persona_texts)
     return (await llm.complete([{"role": "user", "content": text}])).strip()
 
 
@@ -42,6 +43,7 @@ async def generate_notes(
     uow: UnitOfWorkFactory,
     people: Sequence[tuple[int, Sequence[str], Sequence[str]]],
     rpm: int,
+    persona: Persona,
     force: bool = False,
 ) -> int:
     """Write a note per `(user_id, names, samples)`. Skips people who already have a note
@@ -56,7 +58,9 @@ async def generate_notes(
         if not first_call:
             await asyncio.sleep(60 / rpm)
         first_call = False
-        prompt = NOTE_PROMPT.format(names=", ".join(names), samples="\n".join(samples))
+        prompt = NOTE_PROMPT.format(
+            name=persona.name, language=persona.language, names=", ".join(names), samples="\n".join(samples)
+        )
         try:
             note = (await llm.complete([{"role": "user", "content": prompt}])).strip()
         except LLMError as exc:
