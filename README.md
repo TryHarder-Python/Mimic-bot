@@ -95,9 +95,21 @@ Available to group admins and the owner:
 | Command | What it does |
 |---|---|
 | `/mimic_on`, `/mimic_off` | enable / silence all replies |
-| `/mimic_status` | on/off, model, random-reply chance, today's LLM requests, stored messages |
+| `/mimic_status` | on/off, model, random-reply chance, today's LLM requests, stored messages, context replies on/off |
 
 The chance of unprompted replies is `RANDOM_REPLY_CHANCE` in `.env` (restart to apply).
+
+### Context replies (off by default)
+
+People often answer or insult Ostap right after he spoke without replying to him, tagging him
+or using his name. With `CONTEXT_REPLIES=true` in `.env` (restart to apply), a message that comes
+within `CONTEXT_WINDOW_MINUTES` (3) after the bot's last message is a candidate, unless it is a
+reply to another person. The bot waits until that person has been quiet for
+`CONTEXT_BURST_SECONDS` (5), then asks the model "is this aimed at Ostap?" and, on yes, answers
+the last message of the burst once. A burst sent while he was already answering that person is
+not answered again. Each check is one LLM request; checks and these replies stop at
+`RANDOM_REPLY_BUDGET`, like random replies. Every decision is logged as
+`context check on message … from …: yes/no` in `docker compose logs bot`.
 
 ### When it stays silent
 
@@ -150,7 +162,8 @@ Layout of `src/mimicbot/` (tests in `tests/` mirror it):
   logic in `sqlalchemy/mixins.py`), `unit_of_work/` (one transaction over all repositories),
   `migrations/` (Alembic), `engine.py`, `migrate.py`.
 - `services/` — what the bot does: `chat_service.py` (messages and commands), `reply_service.py`
-  (prompt + LLM), `reply_coordinator.py`, `triggers.py`, `budget.py`, `retriever.py`.
+  (prompt + LLM), `address_check.py` (is a message aimed at Ostap?), `reply_coordinator.py`,
+  `triggers.py`, `budget.py`, `retriever.py`.
 - `llm/` — `client.py` (the only provider-aware module), `prompt.py`, `persona.py`, `embeddings.py`.
 - `bot/` — aiogram: `handlers/`, `filters.py`, `delivery.py`, `app.py`.
 - `prepare/` — the offline CLI and the Telegram export parser.

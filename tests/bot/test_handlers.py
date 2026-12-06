@@ -22,7 +22,7 @@ OWNER = 7
 SETTINGS = Settings(_env_file=None, group_chat_id=GROUP_ID, owner_user_id=OWNER)
 MARKO = User(id=1, is_bot=False, first_name="Марко")
 OWNER_USER = User(id=OWNER, is_bot=False, first_name="Owner")
-STATUS = BotStatus(enabled=True, model="m-1", chance=0.05, used=3, limit=200, stored=42)
+STATUS = BotStatus(enabled=True, model="m-1", chance=0.05, used=3, limit=200, stored=42, context_replies=True)
 REFUSAL = "пшов нахуй"  # ignore_other_mimic_commands' answer to any /mimic_… command it doesn't run
 
 dp = Dispatcher()  # routers can be attached only once, so one dispatcher for the module
@@ -156,3 +156,4 @@ async def test_real_chat_service_answers_through_telegram(uow):
 def test_status_text():
     text = status_text(STATUS)
     assert "m-1" in text and "5%" in text and "3/200" in text and "42" in text and "увімкнено" in text
+    assert "Відповіді за контекстом: увімкнено" in text

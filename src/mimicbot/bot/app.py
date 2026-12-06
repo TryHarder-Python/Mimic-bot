@@ -14,6 +14,7 @@ from mimicbot.db.unit_of_work import UnitOfWorkFactory
 from mimicbot.db.unit_of_work.sqlalchemy import SqlAlchemyUnitOfWork
 from mimicbot.llm.client import LLMClient
 from mimicbot.llm.embeddings import FastEmbedder
+from mimicbot.services.address_check import AddressCheck
 from mimicbot.services.budget import RequestBudget
 from mimicbot.services.chat_service import ChatService
 from mimicbot.services.reply_service import ReplyService
@@ -62,21 +63,32 @@ async def _run_bot(settings: Settings, uow: UnitOfWorkFactory) -> None:
             name_pattern=build_name_pattern(settings.persona_names),
             random_chance=settings.random_reply_chance,
             cooldown=timedelta(minutes=settings.cooldown_minutes),
+            context_window=timedelta(minutes=settings.context_window_minutes) if settings.context_replies else None,
         )
         replies = ReplyService(uow, retriever, llm, budget, settings, bot_user_id=me.id)
-        chat_service = ChatService(uow, settings, policy, replies, budget, TelegramSender(bot))
+        address_check = AddressCheck(uow, llm, budget, bot_user_id=me.id) if settings.context_replies else None
+        chat_service = ChatService(
+            uow,
+            settings,
+            policy,
+            replies,
+            budget,
+            TelegramSender(bot),
+            address_check=address_check,
+        )
         dp = Dispatcher(settings=settings, chat_service=chat_service)  # workflow data, see handlers
         dp.include_router(router)
         async with uow() as u:
             stored = await u.messages.count(settings.group_chat_id)
         log.info(
-            "@%s started: group %s, owner %s, model %s, %d corpus examples, %d stored messages",
+            "@%s started: group %s, owner %s, model %s, %d corpus examples, %d stored messages, context replies %s",
             me.username,
             settings.group_chat_id,
             settings.owner_user_id,
             settings.llm_model,
             corpus_size,
             stored,
+            "on" if settings.context_replies else "off",
         )
         await dp.start_polling(bot, allowed_updates=["message"])
     finally:

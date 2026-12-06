@@ -1,5 +1,6 @@
 """Test doubles shared by several test modules."""
 
+import asyncio
 import zlib
 from collections.abc import Sequence
 
@@ -133,3 +134,36 @@ class FakeSender:
             date=datetime.now(UTC),
             is_bot=True,
         )
+
+
+class FakeAddressCheck:
+    """Stands in for AddressCheck: always gives `answer`, records (chat_id, message_id)."""
+
+    def __init__(self, answer: bool = True) -> None:
+        self.answer = answer
+        self.calls: list[tuple[int, int]] = []
+
+    async def is_addressed(self, chat_id, msg) -> bool:
+        self.calls.append((chat_id, msg.message_id))
+        return self.answer
+
+
+class Gate:
+    """Injected sleep for burst tests: every sleeper waits until `open()`."""
+
+    def __init__(self) -> None:
+        self.opened = asyncio.Event()
+        self.seconds: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.seconds.append(seconds)
+        await self.opened.wait()
+
+    async def wait_for(self, n: int) -> None:
+        """Wait (at most 2 s) until `n` callers have gone to sleep."""
+        async with asyncio.timeout(2):
+            while len(self.seconds) < n:
+                await asyncio.sleep(0.005)
+
+    def open(self) -> None:
+        self.opened.set()

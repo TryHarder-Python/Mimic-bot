@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,14 +10,14 @@ from mimicbot.dto import ChatMessage
 from mimicbot.services.budget import RequestBudget
 from mimicbot.services.chat_service import ChatService
 from mimicbot.services.triggers import Trigger, TriggerPolicy, build_name_pattern
-from tests.fakes import FakeReplyService, FakeSender
+from tests.fakes import FakeAddressCheck, FakeReplyService, FakeSender, Gate
 
 GROUP = -1001
 OWNER = 7
 BOT_ID = 99
 
 
-def make_service(uow, chance=0.0, parts=("йо",), now=None):
+def make_service(uow, chance=0.0, parts=("йо",), now=None, context=False, check=None, sleep=None):
     settings = Settings(
         _env_file=None,
         group_chat_id=GROUP,
@@ -24,6 +25,7 @@ def make_service(uow, chance=0.0, parts=("йо",), now=None):
         random_reply_chance=chance,
         llm_model="m-1",
         daily_request_budget=200,
+        context_replies=context,
     )
     policy = TriggerPolicy(
         bot_user_id=BOT_ID,
@@ -32,10 +34,20 @@ def make_service(uow, chance=0.0, parts=("йо",), now=None):
         name_pattern=build_name_pattern(["остап"]),
         random_chance=chance,
         cooldown=timedelta(minutes=10),
+        context_window=timedelta(minutes=3) if context else None,
     )
     extra = {"now": now} if now else {}
+    if sleep is not None:
+        extra["sleep"] = sleep
     return ChatService(
-        uow, settings, policy, FakeReplyService(parts), RequestBudget(uow, 200, 140), FakeSender(BOT_ID), **extra
+        uow,
+        settings,
+        policy,
+        FakeReplyService(parts),
+        RequestBudget(uow, 200, 140),
+        FakeSender(BOT_ID),
+        address_check=check,
+        **extra,
     )
 
 
@@ -152,14 +164,15 @@ async def test_status(service):
     await handle(service, msg("привіт"))
     await service.set_enabled(False)
     status = await service.status()
-    assert (status.enabled, status.model, status.chance, status.used, status.limit, status.stored) == (
-        False,
-        "m-1",
-        0.0,
-        0,
-        200,
-        1,
-    )
+    assert (
+        status.enabled,
+        status.model,
+        status.chance,
+        status.used,
+        status.limit,
+        status.stored,
+        status.context_replies,
+    ) == (False, "m-1", 0.0, 0, 200, 1, False)
 
 
 async def test_empty_answer_sends_nothing(uow):
@@ -197,3 +210,139 @@ async def test_send_runs_with_no_write_transaction_open(uow):  # Review Focus 1
     service.sender.send = send_while_another_handler_writes
     await handle(service, msg("остап"))
     assert service.sender.sent == [(GROUP, "йо", 1)] and await count(uow, GROUP) == 3
+
+
+# --- context replies ---------------------------------------------------------------
+
+
+async def bot_spoke(uow, at=None):
+    """The bot wrote in the group `at` (default: a minute ago), inside the context window."""
+    async with uow() as u:
+        await u.state.set_last_reply_at(GROUP, at or datetime.now(UTC) - timedelta(minutes=1))
+        await u.commit()
+
+
+async def until(cond):
+    async with asyncio.timeout(2):
+        while not cond():
+            await asyncio.sleep(0.005)
+
+
+def myroslava(text, message_id, user_id=5):
+    return msg(text, message_id=message_id, user_id=user_id, name="Myroslava M")
+
+
+async def test_burst_gets_one_check_on_its_last_message(uow):
+    gate, check = Gate(), FakeAddressCheck(True)
+    service = make_service(uow, context=True, check=check, sleep=gate)
+    await bot_spoke(uow)
+    tasks = []
+    for i, text in enumerate(["Я ебала тебя", "В очко", "Дырявое"], start=1):
+        tasks.append(asyncio.create_task(handle(service, myroslava(text, i))))
+        await gate.wait_for(i)
+    gate.open()
+    await asyncio.gather(*tasks)
+    assert gate.seconds == [5.0, 5.0, 5.0]
+    assert check.calls == [(GROUP, 3)]
+    assert service.replies.calls == [(GROUP, 3, Trigger.CONTEXT)] and service.sender.sent == [(GROUP, "йо", 3)]
+
+
+async def test_check_says_no_sends_nothing(uow):
+    gate, check = Gate(), FakeAddressCheck(False)
+    service = make_service(uow, context=True, check=check, sleep=gate)
+    await bot_spoke(uow)
+    gate.open()
+    await handle(service, myroslava("Это реально бот?", 1))
+    assert check.calls == [(GROUP, 1)]
+    assert service.replies.calls == [] and service.sender.sent == []
+
+
+async def test_context_off_ignores_messages_after_the_bot_spoke(uow):
+    service = make_service(uow)
+    await bot_spoke(uow)
+    await handle(service, myroslava("Сука", 1))
+    assert service.replies.calls == []
+
+
+async def test_direct_trigger_drops_the_senders_burst(uow):
+    gate, check = Gate(), FakeAddressCheck(True)
+    service = make_service(uow, context=True, check=check, sleep=gate)
+    await bot_spoke(uow)
+    burst = asyncio.create_task(handle(service, myroslava("ты", 1)))
+    await gate.wait_for(1)
+    await handle(service, myroslava("остап", 2))
+    gate.open()
+    await burst
+    assert check.calls == []
+    assert service.replies.calls == [(GROUP, 2, Trigger.NAME)]
+
+
+async def test_other_senders_direct_trigger_keeps_burst(uow):  # Review Focus 2
+    gate, check = Gate(), FakeAddressCheck(True)
+    service = make_service(uow, context=True, check=check, sleep=gate)
+    await bot_spoke(uow)
+    burst = asyncio.create_task(handle(service, myroslava("Сука", 1)))
+    await gate.wait_for(1)
+    await handle(service, msg("остап", message_id=2, user_id=6, name="eicse"))
+    gate.open()
+    await burst
+    assert check.calls == [(GROUP, 1)]
+    assert (GROUP, 1, Trigger.CONTEXT) in service.replies.calls
+
+
+async def test_burst_while_answering_that_sender_is_skipped(uow):
+    gate, check = Gate(), FakeAddressCheck(True)
+    service = make_service(uow, context=True, check=check, sleep=gate)
+    release = asyncio.Event()
+    real_send = service.sender.send
+
+    async def slow_send(chat_id, text, reply_to):
+        await release.wait()
+        return await real_send(chat_id, text, reply_to)
+
+    service.sender.send = slow_send
+    await bot_spoke(uow)
+    named = asyncio.create_task(handle(service, myroslava("остап", 1)))
+    await until(lambda: service.replies.calls)  # the answer is being "typed"
+    burst = asyncio.create_task(handle(service, myroslava("ты", 2)))
+    await gate.wait_for(1)
+    gate.open()
+    await burst  # the burst ended and waits behind the running job
+    release.set()
+    await named
+    assert check.calls == [] and service.sender.sent == [(GROUP, "йо", 1)]
+    # a burst that starts after the answer was sent is a reaction to it: checked and answered
+    await handle(service, myroslava("сука", 3))
+    assert check.calls == [(GROUP, 3)] and service.sender.sent[-1] == (GROUP, "йо", 3)
+
+
+async def test_started_burst_continues_after_the_window(uow):
+    clock = [datetime(2026, 12, 6, 11, 5, tzinfo=UTC)]
+    gate, check = Gate(), FakeAddressCheck(True)
+    service = make_service(uow, context=True, check=check, sleep=gate, now=lambda: clock[0])
+    await bot_spoke(uow, at=clock[0] - timedelta(minutes=2, seconds=59))
+    first = asyncio.create_task(handle(service, myroslava("Сука", 1)))
+    await gate.wait_for(1)
+    clock[0] += timedelta(seconds=2)  # the window has closed
+    second = asyncio.create_task(handle(service, myroslava("Собака", 2)))
+    await gate.wait_for(2)
+    gate.open()
+    await asyncio.gather(first, second)
+    assert check.calls == [(GROUP, 2)]
+
+
+async def test_burst_wait_holds_no_write_transaction(uow):  # Review Focus 1
+    async def sleep_while_another_handler_writes(seconds):
+        async with uow() as u:
+            await u.messages.add(GROUP, msg("інше", message_id=50))
+            await u.commit()
+
+    service = make_service(uow, context=True, check=FakeAddressCheck(False), sleep=sleep_while_another_handler_writes)
+    await bot_spoke(uow)
+    await handle(service, myroslava("Сука", 1))
+    assert await count(uow, GROUP) == 2
+
+
+async def test_status_shows_context_replies(uow):
+    service = make_service(uow, context=True, check=FakeAddressCheck())
+    assert (await service.status()).context_replies is True

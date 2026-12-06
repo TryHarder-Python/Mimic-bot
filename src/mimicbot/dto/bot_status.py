@@ -9,3 +9,4 @@ class BotStatus:
     used: int
     limit: int
     stored: int
+    context_replies: bool

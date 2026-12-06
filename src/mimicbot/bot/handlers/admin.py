@@ -46,5 +46,6 @@ def status_text(status: BotStatus) -> str:
             f"Випадкові відповіді: {status.chance * 100:g}%",
             f"Запити до LLM сьогодні: {status.used}/{status.limit}",
             f"Повідомлень збережено: {status.stored}",
+            f"Відповіді за контекстом: {'увімкнено' if status.context_replies else 'вимкнено'}",
         ]
     )
