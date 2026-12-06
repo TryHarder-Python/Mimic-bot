@@ -61,12 +61,15 @@ class ReplyService:
         def lookup(message_id: int | None) -> ChatMessage | None:
             return by_id.get(message_id) if message_id is not None else None
 
+        persona = self.settings.persona()
+
         def line(m: ChatMessage) -> str:
-            return prompt_line(m, lookup(m.reply_to), self.bot_user_id)
+            return prompt_line(m, lookup(m.reply_to), self.bot_user_id, persona.name)
 
         history = [line(m) for m in window if m.message_id != msg.message_id]
         examples = await self._examples(self._query(msg, window, lookup))
         messages = build_messages(
+            persona=persona,
             profile=load_profile(stored_profile, self.settings.data_dir),
             facts=load_facts(self.settings.data_dir),
             notes=[(names[uid], notes[uid]) for uid in note_order if uid in notes][:MAX_NOTES],
@@ -81,7 +84,7 @@ class ReplyService:
         except LLMError as exc:
             log.warning("LLM call failed, staying silent: %s", exc)
             return []
-        parts = split_reply(text)
+        parts = split_reply(text, persona)
         if not parts:
             log.info("LLM returned no usable text, staying silent")
         return parts

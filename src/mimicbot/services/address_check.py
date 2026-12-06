@@ -1,4 +1,4 @@
-"""Asks the model whether a message is aimed at Ostap. Used for context replies: messages that
+"""Asks the model whether a message is aimed at the persona. Used for context replies: messages that
 come soon after the bot spoke but have no reply, @mention or name."""
 
 import logging
@@ -26,12 +26,14 @@ class AddressCheck:
         llm: LLMClient,
         budget: RequestBudget,
         bot_user_id: int | None,
+        persona_name: str,
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
     ) -> None:
         self.uow = uow
         self.llm = llm
         self.budget = budget
         self.bot_user_id = bot_user_id
+        self.persona_name = persona_name
         self.today = today
 
     async def is_addressed(self, chat_id: int, msg: ChatMessage) -> bool:
@@ -43,11 +45,14 @@ class AddressCheck:
         async with self.uow() as uow:  # anchored at `msg`: the job may have waited in the queue
             window = await uow.messages.recent(chat_id, CHECK_MESSAGES, up_to=msg.message_id)
         by_id = {m.message_id: m for m in window}
-        lines = [prompt_line(m, by_id.get(m.reply_to) if m.reply_to else None, self.bot_user_id) for m in window]
+        lines = [
+            prompt_line(m, by_id.get(m.reply_to) if m.reply_to else None, self.bot_user_id, self.persona_name)
+            for m in window
+        ]
 
         await self.budget.record(today)
         try:
-            answer = await self.llm.complete(build_address_check_messages(lines, msg.name))
+            answer = await self.llm.complete(build_address_check_messages(lines, msg.name, self.persona_name))
         except LLMError as exc:
             log.warning("context check on message %s failed, staying silent: %s", msg.message_id, exc)
             return False

@@ -65,7 +65,8 @@ def select_people(stats: dict[int, PersonStats], persona_id: int, top_n: int = 5
     """Everyone who talked with Ostap, then the `top_n` most active members."""
     candidates = [s for uid, s in stats.items() if uid is not None and uid != persona_id]
     talked = sorted(
-        (s for s in candidates if s.persona_interactions > 0), key=lambda s: (-s.persona_interactions, -s.count, s.user_id)
+        (s for s in candidates if s.persona_interactions > 0),
+        key=lambda s: (-s.persona_interactions, -s.count, s.user_id),
     )
     active = sorted(candidates, key=lambda s: (-s.count, s.user_id))[:top_n]
     return list(dict.fromkeys(s.user_id for s in [*talked, *active]))

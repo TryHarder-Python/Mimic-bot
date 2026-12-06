@@ -26,7 +26,7 @@ async def seed(uow, msgs):
 
 def make(uow, llm):
     budget = RequestBudget(uow, daily_limit=10, random_limit=7)
-    return AddressCheck(uow, llm, budget, bot_user_id=BOT_ID, today=lambda: TODAY), budget
+    return AddressCheck(uow, llm, budget, bot_user_id=BOT_ID, persona_name="Sam", today=lambda: TODAY), budget
 
 
 BURST = [
@@ -42,7 +42,7 @@ async def test_yes_means_addressed(uow):
     check, budget = make(uow, llm)
     assert await check.is_addressed(CHAT, BURST[-1]) is True
     user = llm.calls[0][1]["content"]
-    assert "Ostap: та я заєбався" in user and "Myroslava M: Сука\nMyroslava M: Сутулая" in user
+    assert "Sam: та я заєбався" in user and "Myroslava M: Сука\nMyroslava M: Сутулая" in user
     assert "MimicBot" not in user
     assert await budget.used(TODAY) == 1
 

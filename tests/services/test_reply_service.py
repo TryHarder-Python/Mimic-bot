@@ -36,7 +36,9 @@ async def set_notes(uow, notes):
 @pytest.fixture
 def make_service(uow, tmp_path):
     def make(llm, retriever=None, limit=10, bot_user_id=None):
-        settings = Settings(_env_file=None, data_dir=tmp_path, daily_request_budget=limit)
+        settings = Settings(
+            _env_file=None, data_dir=tmp_path, daily_request_budget=limit, persona_name="Sam", chat_language="Ukrainian"
+        )
         budget = RequestBudget(uow, daily_limit=limit, random_limit=limit)
         service = ReplyService(
             uow, retriever or FakeRetriever(), llm, budget, settings, today=lambda: TODAY, bot_user_id=bot_user_id
@@ -54,7 +56,7 @@ async def test_generate_happy_path(uow, make_service):
     parts = await service.generate(CHAT, msg(2, 2, "остап, як справи?", reply_to=1), Trigger.NAME)
     assert parts == ["та норм", "а ти?"]
     user = llm.calls[0][1]["content"]
-    assert "Марко → Ярема: остап, як справи?" in user and "Ostap: норм" in user
+    assert "Марко → Ярема: остап, як справи?" in user and "Sam: норм" in user
     assert "го на матч" in retriever.queries[0][0] and "остап, як справи?" in retriever.queries[0][0]
     assert await budget.used(TODAY) == 1
 
@@ -123,7 +125,7 @@ async def test_generate_shows_own_messages_as_persona(uow, make_service):
     service, _ = make_service(llm, bot_user_id=99)
     await service.generate(CHAT, msg(2, 1, "ну ок", reply_to=1), Trigger.REPLY_TO_BOT)
     user = llm.calls[0][1]["content"]
-    assert "Ostap: я тут" in user and "Ярема → Ostap: ну ок" in user and "MimicBot" not in user
+    assert "Sam: я тут" in user and "Ярема → Sam: ну ок" in user and "MimicBot" not in user
 
 
 class WritingLLM(FakeLLM):

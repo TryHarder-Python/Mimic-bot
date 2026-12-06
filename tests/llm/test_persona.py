@@ -25,5 +25,5 @@ def test_load_profile_nothing(tmp_path):
 
 def test_guardrails_cover_spec_rules():
     text = GUARDRAILS.lower()
-    for word in ("ти бот", "health", "family", "money", "lend", "meet"):
+    for word in ("are you a bot", "health", "family", "money", "lend", "meet"):
         assert word in text

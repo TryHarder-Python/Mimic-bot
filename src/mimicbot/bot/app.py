@@ -56,17 +56,22 @@ async def _run_bot(settings: Settings, uow: UnitOfWorkFactory) -> None:
     bot = Bot(token=settings.bot_token.get_secret_value())
     try:
         me = await bot.me()  # cached: Command filters reuse it for /cmd@botname
+        persona = settings.persona()
         policy = TriggerPolicy(
             bot_user_id=me.id,
             bot_username=me.username,
             namesake_ids=frozenset(settings.namesake_user_ids),
-            name_pattern=build_name_pattern(settings.persona().names),
+            name_pattern=build_name_pattern(persona.names),
             random_chance=settings.random_reply_chance,
             cooldown=timedelta(minutes=settings.cooldown_minutes),
             context_window=timedelta(minutes=settings.context_window_minutes) if settings.context_replies else None,
         )
         replies = ReplyService(uow, retriever, llm, budget, settings, bot_user_id=me.id)
-        address_check = AddressCheck(uow, llm, budget, bot_user_id=me.id) if settings.context_replies else None
+        address_check = (
+            AddressCheck(uow, llm, budget, bot_user_id=me.id, persona_name=persona.name)
+            if settings.context_replies
+            else None
+        )
         chat_service = ChatService(
             uow,
             settings,
