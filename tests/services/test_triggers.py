@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mimicbot.services.triggers import Trigger, TriggerInput, TriggerPolicy, build_name_pattern
+from mimicbot.services.triggers import QueueSlot, Trigger, TriggerInput, TriggerPolicy, build_name_pattern
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 P = TriggerPolicy(
@@ -58,6 +58,52 @@ def test_random_respects_cooldown():
     assert P.detect(inp("x"), NOW, None, rng=lambda: 0.5) is None
 
 
-def test_is_direct():
-    assert Trigger.NAME.is_direct and Trigger.MENTION.is_direct and Trigger.REPLY_TO_BOT.is_direct
-    assert not Trigger.RANDOM.is_direct
+C = replace(P, context_window=timedelta(minutes=3))
+SPOKE = NOW - timedelta(minutes=1)
+
+
+def cinp(text="x", reply_to=None, sender=5):
+    return TriggerInput(text, reply_to, False, from_user_id=sender)
+
+
+def test_trigger_budget_and_queue_slot():
+    assert all(t.is_direct for t in (Trigger.NAME, Trigger.MENTION, Trigger.REPLY_TO_BOT))
+    assert not Trigger.CONTEXT.is_direct and not Trigger.RANDOM.is_direct
+    assert Trigger.NAME.queue_slot is QueueSlot.DIRECT and Trigger.CONTEXT.queue_slot is QueueSlot.CONTEXT
+    assert Trigger.RANDOM.queue_slot is None
+
+
+def test_context_candidate_inside_window():
+    assert C.detect(cinp(), NOW, SPOKE, rng=lambda: 1.0) is Trigger.CONTEXT
+
+
+def test_context_window_is_inclusive():  # Review Focus 3
+    assert C.detect(cinp(), NOW, NOW - timedelta(minutes=3), rng=lambda: 1.0) is Trigger.CONTEXT
+    assert C.detect(cinp(), NOW, NOW - timedelta(minutes=3, seconds=1), rng=lambda: 1.0) is None
+
+
+def test_context_off_without_window():
+    assert P.detect(cinp(), NOW, SPOKE, rng=lambda: 1.0) is None
+
+
+def test_context_needs_the_bot_to_have_spoken():
+    assert C.detect(cinp(), NOW, None, rng=lambda: 1.0) is None
+
+
+def test_context_not_for_replies_to_other_people():  # Review Focus 4
+    assert C.detect(cinp(reply_to=7), NOW, SPOKE, rng=lambda: 1.0) is None
+    assert C.detect(cinp("остап", reply_to=1000002), NOW, SPOKE, rng=lambda: 1.0) is None
+    assert C.detect(cinp(reply_to=5), NOW, SPOKE, rng=lambda: 1.0) is Trigger.CONTEXT  # own message
+
+
+def test_context_needs_a_sender_id():
+    assert C.detect(cinp(sender=None), NOW, SPOKE, rng=lambda: 1.0) is None
+
+
+def test_direct_triggers_beat_context():
+    assert C.detect(cinp("остап"), NOW, SPOKE) is Trigger.NAME
+    assert C.detect(cinp(reply_to=99), NOW, SPOKE) is Trigger.REPLY_TO_BOT
+
+
+def test_bot_messages_never_context():
+    assert C.detect(TriggerInput("x", None, True, from_user_id=5), NOW, SPOKE) is None

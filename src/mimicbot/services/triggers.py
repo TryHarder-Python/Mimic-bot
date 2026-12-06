@@ -6,16 +6,33 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 
 
+class QueueSlot(StrEnum):
+    """Where a reply job waits while another one is in flight (see `ReplyCoordinator`)."""
+
+    DIRECT = "direct"
+    CONTEXT = "context"
+
+
 class Trigger(StrEnum):
     REPLY_TO_BOT = "reply_to_bot"
     MENTION = "mention"
     NAME = "name"
+    CONTEXT = "context"  # soon after the bot spoke; the model decides if it is aimed at Ostap
     RANDOM = "random"
 
     @property
     def is_direct(self) -> bool:
-        """Someone is talking to Ostap (vs. the bot butting in on its own)."""
-        return self is not Trigger.RANDOM
+        """Explicitly addressed (reply, @mention, name): may use the whole daily budget."""
+        return self not in (Trigger.CONTEXT, Trigger.RANDOM)
+
+    @property
+    def queue_slot(self) -> QueueSlot | None:
+        """The slot this job waits in while another reply is in flight; None = dropped."""
+        if self.is_direct:
+            return QueueSlot.DIRECT
+        if self is Trigger.CONTEXT:
+            return QueueSlot.CONTEXT
+        return None
 
 
 @dataclass(frozen=True)
@@ -23,6 +40,7 @@ class TriggerInput:
     text: str
     reply_to_user_id: int | None  # author of the replied-to message
     from_bot: bool
+    from_user_id: int | None = None  # None for channel posts and anonymous admins
 
 
 def build_name_pattern(stems: Sequence[str]) -> re.Pattern:
@@ -39,6 +57,7 @@ class TriggerPolicy:
     name_pattern: re.Pattern
     random_chance: float
     cooldown: timedelta
+    context_window: timedelta | None = None  # None = context replies off
 
     def mentions_bot(self, text: str) -> bool:
         return self.bot_username is not None and f"@{self.bot_username}".lower() in text.lower()
@@ -59,7 +78,20 @@ class TriggerPolicy:
         # "Ostap 2" is a different person: talking to him by name is not talking to us.
         if self.name_pattern.search(inp.text) and inp.reply_to_user_id != self.namesake_id:
             return Trigger.NAME
+        if self._is_context_candidate(inp, now, last_bot_reply_at):
+            return Trigger.CONTEXT
         cooled_down = last_bot_reply_at is None or now - last_bot_reply_at >= self.cooldown
         if cooled_down and rng() < self.random_chance:
             return Trigger.RANDOM
         return None
+
+    def _is_context_candidate(self, inp: TriggerInput, now: datetime, last_bot_reply_at: datetime | None) -> bool:
+        """The bot spoke at most `context_window` ago, and the message is not a reply to
+        another person (a reply to the sender's own message is fine)."""
+        return (
+            self.context_window is not None
+            and last_bot_reply_at is not None
+            and now - last_bot_reply_at <= self.context_window
+            and inp.from_user_id is not None
+            and inp.reply_to_user_id in (None, inp.from_user_id)
+        )
