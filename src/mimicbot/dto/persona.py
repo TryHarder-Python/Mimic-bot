@@ -7,4 +7,4 @@ class Persona:
 
     name: str  # how they are called in prompts, e.g. "Sam"
     language: str  # language of the chat, e.g. "Ukrainian"
-    names: tuple[str, ...]  # name stems that wake the bot ("sam" matches "Sammy"); never empty
+    names: tuple[str, ...]  # extra name stems that wake the bot ("сем" matches "Семчику"); may be empty

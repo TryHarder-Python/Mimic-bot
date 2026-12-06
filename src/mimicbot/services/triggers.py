@@ -46,13 +46,14 @@ class TriggerInput:
 _NEVER = re.compile(r"(?!)")
 
 
-def build_name_pattern(stems: Sequence[str]) -> re.Pattern:
-    """Stems must start a word; any ending is allowed ("sam" matches "Sammy"). No stems:
-    a pattern that never matches (an empty alternation would match every message)."""
-    if not stems:
+def build_name_pattern(stems: Sequence[str], words: Sequence[str] = ()) -> re.Pattern:
+    """`words` match only as whole words ("Sam" but not "same"); `stems` must start a word and
+    may have any ending ("сем" matches "Семчику"). Neither: a pattern that never matches (an
+    empty alternation would match every message)."""
+    alternatives = [rf"{re.escape(w)}(?!\w)" for w in words] + [rf"{re.escape(s)}\w*" for s in stems]
+    if not alternatives:
         return _NEVER
-    alternatives = "|".join(re.escape(s) for s in stems)
-    return re.compile(rf"(?<!\w)({alternatives})\w*", re.IGNORECASE)
+    return re.compile(rf"(?<!\w)({'|'.join(alternatives)})", re.IGNORECASE)
 
 
 @dataclass(frozen=True)

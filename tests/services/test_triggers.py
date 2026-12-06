@@ -34,6 +34,17 @@ def test_name_ignored_when_replying_to_namesake():
     assert P.detect(inp("остап", reply_to=1000002), NOW, None, rng=lambda: 1.0) is None
 
 
+def test_persona_name_is_a_whole_word():
+    p = build_name_pattern([], words=["Sam"])
+    assert p.search("hey Sam!") and p.search("sam?")
+    assert not p.search("same here") and not p.search("Samsung") and not p.search("sample")
+
+
+def test_name_wakes_even_when_stems_are_set():
+    p = build_name_pattern(["сем"], words=["Sam"])
+    assert p.search("Sam, go") and p.search("Семчику привіт") and not p.search("same")
+
+
 def test_empty_stems_never_match():
     assert build_name_pattern([]).search("hello ostap") is None
 

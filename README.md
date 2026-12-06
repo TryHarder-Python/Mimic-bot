@@ -54,7 +54,7 @@ Fill in:
 | `GROUP_CHAT_ID` | `-100` + the `"id"` at the top of `result.json` (e.g. `1234567890` → `-1001234567890`) |
 | `PERSONA_USER_ID` | the persona's user id: their messages in the export have `"from_id": "user<id>"` |
 | `PERSONA_NAME` | how the bot calls them in prompts, e.g. `Sam` |
-| `PERSONA_NAMES` | optional: name stems that wake the bot, comma-separated (`sam,семен` also matches "Sammy", "Семена"); empty = `PERSONA_NAME` |
+| `PERSONA_NAMES` | optional: extra name stems, comma-separated, any ending matches (`sammy,сем` → "Sammy's", "Семена"); `PERSONA_NAME` itself always wakes the bot as a whole word |
 | `NAMESAKE_USER_IDS` | optional: ids of other members with the same name; a name mention in a reply to them doesn't wake the bot |
 | `CHAT_LANGUAGE` | the chat's language, e.g. `Ukrainian` (default `English`) |
 

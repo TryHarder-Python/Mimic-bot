@@ -14,7 +14,7 @@ from mimicbot.llm.prompt import (
 )
 
 OSTAP = Persona("Ostap", "Ukrainian", ("остап", "ostap"))
-SAM = Persona("Sam", "Polish", ("sam", "семен"))
+SAM = Persona("Sam", "Polish", ("sam", "сем"))
 
 
 def test_build_messages_sections_in_order():
@@ -90,10 +90,10 @@ def test_address_check_names_the_persona():
 
 @pytest.mark.parametrize(
     "raw, parts",
-    [("Sam: йо", ["йо"]), ("семенчик: йо", ["йо"]), ("Mary-Jane: hi", ["hi"]), ("а: так", ["а: так"])],
+    [("Sam: йо", ["йо"]), ("семчик: йо", ["йо"]), ("Mary-Jane: hi", ["hi"]), ("а: так", ["а: так"])],
 )
 def test_split_reply_strips_persona_prefix(raw, parts):
-    assert split_reply(raw, replace(SAM, names=("sam", "семен", "Mary-Jane"))) == parts
+    assert split_reply(raw, replace(SAM, names=("sam", "сем", "Mary-Jane"))) == parts
 
 
 def test_format_line_reply_and_truncate():

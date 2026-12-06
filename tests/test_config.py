@@ -30,19 +30,19 @@ def test_persona_defaults_unset():
 
 
 def test_lists_split_from_env(monkeypatch):
-    monkeypatch.setenv("PERSONA_NAMES", " sam , семен,")
+    monkeypatch.setenv("PERSONA_NAMES", " sam , сем,")
     monkeypatch.setenv("NAMESAKE_USER_IDS", "1000002, 1000003")
     s = Settings(_env_file=None)
-    assert s.persona_names == ["sam", "семен"] and s.namesake_user_ids == [1000002, 1000003]
+    assert s.persona_names == ["sam", "сем"] and s.namesake_user_ids == [1000002, 1000003]
 
 
-def test_persona_stems_fall_back_to_name():
-    assert Settings(_env_file=None, persona_name="Sam").persona() == Persona("Sam", "English", ("Sam",))
+def test_persona_without_stems():
+    assert Settings(_env_file=None, persona_name="Sam").persona() == Persona("Sam", "English", ())
 
 
 def test_persona_uses_stems_and_language():
-    s = Settings(_env_file=None, persona_name="Sam", persona_names=["sam", "семен"], chat_language="Polish")
-    assert s.persona() == Persona("Sam", "Polish", ("sam", "семен"))
+    s = Settings(_env_file=None, persona_name="Sam", persona_names=["sam", "сем"], chat_language="Polish")
+    assert s.persona() == Persona("Sam", "Polish", ("sam", "сем"))
 
 
 def test_persona_needs_a_name():

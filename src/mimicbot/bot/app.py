@@ -61,7 +61,7 @@ async def _run_bot(settings: Settings, uow: UnitOfWorkFactory) -> None:
             bot_user_id=me.id,
             bot_username=me.username,
             namesake_ids=frozenset(settings.namesake_user_ids),
-            name_pattern=build_name_pattern(persona.names),
+            name_pattern=build_name_pattern(persona.names, words=[persona.name]),
             random_chance=settings.random_reply_chance,
             cooldown=timedelta(minutes=settings.cooldown_minutes),
             context_window=timedelta(minutes=settings.context_window_minutes) if settings.context_replies else None,

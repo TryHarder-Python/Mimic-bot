@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # Who the bot imitates (see .env.example)
     persona_user_id: int | None = None  # their Telegram user id
     persona_name: str | None = None  # how prompts call them
-    persona_names: Annotated[list[str], NoDecode] = []  # name stems that wake the bot; empty = persona_name
+    persona_names: Annotated[list[str], NoDecode] = []  # extra name stems that wake the bot (the name always does)
     namesake_user_ids: Annotated[list[int], NoDecode] = []  # others with the same name: replies to them don't count
     chat_language: str = "English"
 
@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     def persona(self) -> Persona:
         if not self.persona_name:
             raise ConfigError("Missing required setting: persona_name (set PERSONA_NAME in .env)")
-        return Persona(self.persona_name, self.chat_language, tuple(self.persona_names or [self.persona_name]))
+        return Persona(self.persona_name, self.chat_language, tuple(self.persona_names))
 
     def require_bot(self) -> None:
         missing = [name for name in REQUIRED_FOR_BOT if getattr(self, name) is None]
