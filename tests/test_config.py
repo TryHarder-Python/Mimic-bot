@@ -10,7 +10,6 @@ def test_defaults(monkeypatch):
     assert s.random_reply_chance == 0.01 and s.cooldown_minutes == 10
     assert s.daily_request_budget == 200 and s.examples_k == 8 and s.context_messages == 60
     assert s.random_reply_budget == 140
-    assert s.context_replies is False and s.context_window_minutes == 3 and s.context_burst_seconds == 5.0
     assert s.database_url == "sqlite+aiosqlite:///data/mimicbot.db"
     # gemini-2.5-flash is deprecated (re-routed from 2026-12-01); Gemini 3.x always "thinks",
     # and thinking tokens count against max_tokens, so leave room for the answer

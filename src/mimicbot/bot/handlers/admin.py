@@ -47,6 +47,5 @@ def status_text(status: BotStatus) -> str:
             f"Random replies: {status.chance * 100:g}%",
             f"LLM requests today: {status.used}/{status.limit}",
             f"Stored messages: {status.stored}",
-            f"Context replies: {'on' if status.context_replies else 'off'}",
         ]
     )

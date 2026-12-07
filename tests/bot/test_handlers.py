@@ -22,7 +22,7 @@ OWNER = 7
 SETTINGS = Settings(_env_file=None, group_chat_id=GROUP_ID, owner_user_id=OWNER, persona_name="Sam")
 MARKO = User(id=1, is_bot=False, first_name="Марко")
 OWNER_USER = User(id=OWNER, is_bot=False, first_name="Owner")
-STATUS = BotStatus(enabled=True, model="m-1", chance=0.05, used=3, limit=200, stored=42, context_replies=True)
+STATUS = BotStatus(enabled=True, model="m-1", chance=0.05, used=3, limit=200, stored=42)
 REFUSAL = "Nope."  # ignore_other_mimic_commands' answer to any /mimic_… command it doesn't run
 
 dp = Dispatcher()  # routers can be attached only once, so one dispatcher for the module
@@ -161,5 +161,4 @@ def test_status_text():
         "Random replies: 5%",
         "LLM requests today: 3/200",
         "Stored messages: 42",
-        "Context replies: on",
     ]

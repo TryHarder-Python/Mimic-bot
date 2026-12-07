@@ -18,14 +18,6 @@ from the profile and the examples.
 
 NO_FACTS = "Known facts: none — stay vague about your real life."
 
-ADDRESS_CHECK = """\
-You read a Telegram group chat. {name} is one of its members; their messages are labelled "{name}".
-Decide whether the latest message from {sender} is aimed at {name}: talking to them, answering or \
-reacting to what they said, insulting, teasing or asking them. Several messages {sender} sent in a row \
-count as one.
-Answer NO if it is aimed at someone else, or if they are talking about {name} to other people.
-Answer with exactly one word: YES or NO."""
-
 
 def format_line(msg: ChatMessage, reply_to_name: str | None = None, max_len: int = 500) -> str:
     """One prompt line: `Name (@user) → ReplyName: text`. Whitespace is collapsed so
@@ -85,22 +77,6 @@ def build_messages(
         {"role": "system", "content": system},
         {"role": "user", "content": "\n\n".join(sections)},
     ]
-
-
-def build_address_check_messages(history: Sequence[str], sender_name: str, persona_name: str) -> list[dict[str, str]]:
-    """The yes/no question "is the latest message from `sender_name` aimed at the persona?"."""
-    chat = "## Chat (oldest first)\n" + "\n".join(history)
-    return [
-        {"role": "system", "content": ADDRESS_CHECK.format(sender=sender_name, name=persona_name)},
-        {"role": "user", "content": f"{chat}\n\nIs the latest message from {sender_name} aimed at {persona_name}?"},
-    ]
-
-
-def is_yes(text: str) -> bool:
-    """The check's answer: its first word is YES (any case; punctuation, quotes and markdown
-    around it allowed)."""
-    words = (text or "").split()
-    return bool(words) and words[0].strip(".,!:;*`'\"«»“”").upper() == "YES"
 
 
 _QUOTES = {'"': '"', "«": "»", "“": "”", "'": "'"}

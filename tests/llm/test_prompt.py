@@ -4,14 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from mimicbot.dto import ChatMessage, CorpusEntry, Persona
-from mimicbot.llm.prompt import (
-    build_address_check_messages,
-    build_messages,
-    format_line,
-    is_yes,
-    prompt_line,
-    split_reply,
-)
+from mimicbot.llm.prompt import build_messages, format_line, prompt_line, split_reply
 
 OSTAP = Persona("Ostap", "Ukrainian", ("остап", "ostap"))
 SAM = Persona("Sam", "Polish", ("sam", "сем"))
@@ -83,11 +76,6 @@ def test_bot_lines_shown_as_persona():
     assert prompt_line(bot, None, 99, "Sam") == "Sam: йо"
 
 
-def test_address_check_names_the_persona():
-    system = build_address_check_messages(["x"], "Марко", "Sam")[0]["content"]
-    assert "aimed at Sam" in system and "Ostap" not in system
-
-
 @pytest.mark.parametrize(
     "raw, parts",
     [("Sam: йо", ["йо"]), ("семчик: йо", ["йо"]), ("Mary-Jane: hi", ["hi"]), ("а: так", ["а: так"])],
@@ -117,31 +105,3 @@ def test_prompt_line_shows_bot_as_persona():
     assert prompt_line(bot, None, 99, "Ostap") == "Ostap: та я норм"
     assert prompt_line(user, bot, 99, "Ostap") == "Зоряна → Ostap: ну ок"
     assert prompt_line(bot, None, None, "Ostap") == "MimicBot (@mimic_test_bot): та я норм"
-
-
-def test_address_check_messages():
-    msgs = build_address_check_messages(["Ostap: та я норм", "Myroslava M: Сука"], "Myroslava M", "Ostap")
-    assert [m["role"] for m in msgs] == ["system", "user"]
-    system, user = msgs[0]["content"], msgs[1]["content"]
-    assert "YES or NO" in system and "Ostap" in system
-    assert "Ostap: та я норм\nMyroslava M: Сука" in user and "Myroslava M" in user.splitlines()[-1]
-
-
-@pytest.mark.parametrize(
-    "text,expected",
-    [
-        ("YES", True),
-        ("yes.", True),
-        (" Yes, to him", True),
-        ("NO", False),
-        ("", False),
-        ("не знаю", False),
-        ("YESNO", False),
-        ("**YES**", True),
-        ('"YES"', True),
-        ("«Yes»", True),
-        ("`yes`", True),
-    ],
-)
-def test_is_yes(text, expected):
-    assert is_yes(text) is expected
